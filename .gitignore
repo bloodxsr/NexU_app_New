@@ -37,3 +37,22 @@ data/uploads/
 
 # Local scratch/secret files
 password
+
+# Database temporary files
+data/*.db-shm
+data/*.db-wal
+data/*.db-journal
+
+# Environment files
+.env.*
+.env.local
+
+# Security / Certs
+*.pem
+*.key
+*.csr
+*.crt
+
+# Testing / Misc
+coverage/
+Thumbs.db

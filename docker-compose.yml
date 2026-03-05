@@ -1,0 +1,19 @@
+services:
+  nexu:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nexu-production
+    ports:
+      # Map container port 3001 to host port 3001
+      - "3001:3001"
+    volumes:
+      # Map the local `./data` directory or a Docker Volume to keep SQLite data persistent
+      - nexu_data:/app/data
+    environment:
+      - PORT=3001
+      # Uncomment and set your Synapse/Dendrite AppService token for Matrix account creation proxy
+      # - MATRIX_ADMIN_TOKEN=your_super_secret_synapse_admin_token
+
+volumes:
+  nexu_data:
