@@ -1,0 +1,92 @@
+.site-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 2rem 3rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 100;
+    transition: padding 0.3s ease, background-color 0.3s ease, color 0.3s ease;
+    color: var(--color-white);
+}
+
+.site-header.scrolled {
+    padding: 1rem 3rem;
+    background-color: rgba(0, 0, 0, 0.85);
+    /* Dark semi-transparent background */
+    backdrop-filter: blur(10px);
+    /* Frosted glass effect */
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    /* Very subtle bottom border */
+}
+
+.header-logo a {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+}
+
+.wave-text span {
+    display: inline-block;
+    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease, text-shadow 0.3s ease;
+}
+
+/* Staggered wave effect on hover */
+.wave-text:hover span {
+    transform: translateY(-4px) scale(1.05);
+    /* Slight lift and scale */
+    color: var(--color-white);
+    text-shadow: 0 4px 15px rgba(255, 255, 255, 0.4);
+    /* Premium glow */
+}
+
+.header-nav ul {
+    display: flex;
+    gap: 3rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.header-nav a {
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    position: relative;
+    padding-bottom: 4px;
+}
+
+/* Hover underline effect */
+.header-nav a::after {
+    content: '';
+    position: absolute;
+    width: 100%;
+    transform: scaleX(0);
+    height: 1px;
+    bottom: 0;
+    left: 0;
+    background-color: currentColor;
+    transform-origin: bottom right;
+    transition: transform 0.25s ease-out;
+}
+
+.header-nav a:hover::after {
+    transform: scaleX(1);
+    transform-origin: bottom left;
+}
+
+@media (max-width: 768px) {
+    .site-header {
+        padding: 1.5rem;
+    }
+
+    .header-nav {
+        display: none;
+        /* Hide on mobile for now, or add a hamburger menu */
+    }
+}

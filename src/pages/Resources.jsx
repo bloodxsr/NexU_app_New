@@ -1,0 +1,265 @@
+import { useMemo, useState } from 'react';
+import { useAuth } from '../context/useAuth';
+import { Navigate } from 'react-router-dom';
+import { GoDownload } from 'react-icons/go';
+import { useQuery } from '@tanstack/react-query';
+import './Page.css';
+import { resourceApi } from '../lib/localBase';
+
+const toLocalDateKey = (dateLike = new Date()) => {
+    const d = dateLike instanceof Date ? dateLike : new Date(dateLike);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
+
+export default function Resources() {
+    const { user, profile, loading: authLoading, profileError } = useAuth();
+    const [calendarMonth, setCalendarMonth] = useState(new Date());
+    const [hoveredDate, setHoveredDate] = useState('');
+
+    const resourcesQuery = useQuery({
+        queryKey: ['resources', profile?.field_of_study, profile?.semester, profile?.section],
+        enabled: !!user && !!profile?.field_of_study,
+        queryFn: async () => {
+            return await resourceApi.listByAudience(
+                profile.field_of_study,
+                profile?.semester,
+                profile?.section,
+            );
+        },
+    });
+
+    const resources = resourcesQuery.data ?? [];
+    const resourcesError = resourcesQuery.error?.message || '';
+    const notes = resources.filter((res) => res.type === 'note');
+    const assignments = resources.filter((res) => res.type === 'assignment');
+    const deadlineMap = useMemo(() => {
+        const map = new Map();
+        assignments.forEach((item) => {
+            if (!item.deadline) return;
+            map.set(item.deadline, (map.get(item.deadline) || 0) + 1);
+        });
+        return map;
+    }, [assignments]);
+
+    const deadlineResourcesMap = useMemo(() => {
+        const map = new Map();
+        assignments.forEach((item) => {
+            if (!item.deadline) return;
+            if (!map.has(item.deadline)) map.set(item.deadline, []);
+            map.get(item.deadline).push(item);
+        });
+        return map;
+    }, [assignments]);
+
+    const calendarDays = useMemo(() => {
+        const year = calendarMonth.getFullYear();
+        const month = calendarMonth.getMonth();
+        const firstDay = new Date(year, month, 1);
+        const lastDay = new Date(year, month + 1, 0);
+        const startPadding = firstDay.getDay();
+
+        const cells = [];
+        for (let i = 0; i < startPadding; i += 1) cells.push(null);
+        for (let d = 1; d <= lastDay.getDate(); d += 1) {
+            const date = new Date(year, month, d);
+            const iso = toLocalDateKey(date);
+            cells.push({ day: d, iso, count: deadlineMap.get(iso) || 0 });
+        }
+        return cells;
+    }, [calendarMonth, deadlineMap]);
+
+    const handleDownload = async (resource) => {
+        const url = resource.file_url;
+        if (!url) return;
+        const safeName = `${(resource.title || 'resource').replace(/[^a-z0-9_-]/gi, '_')}.pdf`;
+        try {
+            if (url.startsWith('data:')) {
+                const res = await fetch(url);
+                const blob = await res.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = objectUrl;
+                link.download = safeName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(objectUrl);
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = safeName;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        } catch {
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+    };
+
+    if (authLoading) return <div className="page-container module-page"><div className="page-content module-content">Loading...</div></div>;
+    if (!user) return <Navigate to="/login" />;
+    if (profileError) return <div className="page-container module-page"><div className="page-content module-content">{profileError}</div></div>;
+    if (!profile) return <div className="page-container module-page"><div className="page-content module-content">Loading profile...</div></div>;
+    if (profile.role === 'teacher') return <Navigate to="/teacher/upload" />;
+    if (resourcesQuery.isLoading) return <div className="page-container module-page"><div className="page-content module-content">Loading...</div></div>;
+
+    return (
+        <div className="page-container module-page">
+            <div className="page-content module-content">
+                <div className="module-header">
+                    <p className="module-kicker">Resources</p>
+                    <h1>Resource Feed</h1>
+                </div>
+                {resourcesQuery.isFetching && !resourcesQuery.isLoading && (
+                    <p className="module-refreshing">
+                        Refreshing...
+                    </p>
+                )}
+                <p className="module-subtext">
+                    Materials for {profile.field_of_study} • Semester {profile.semester} • Section {profile.section}.
+                </p>
+                {resourcesError && (
+                    <div className="module-message error">
+                        {resourcesError}
+                    </div>
+                )}
+
+                <div className="resources-list module-stack">
+                    {resources.length === 0 ? <p>No resources available yet.</p> : null}
+
+                    <section>
+                        <h2 className="module-section-title">Notes</h2>
+                        {notes.length === 0 ? (
+                            <p className="module-muted">No notes uploaded yet.</p>
+                        ) : (
+                            notes.map((res) => (
+                                <div key={res.id} className="module-item-card">
+                                    <div>
+                                        <div className="module-chip note">
+                                            Note
+                                        </div>
+                                        <h3>{res.title}</h3>
+                                        <p className="module-muted-sm">
+                                            Uploaded: {new Date(res.created_at).toLocaleDateString()}
+                                        </p>
+                                    </div>
+                                    <button
+                                        className="module-btn"
+                                        onClick={() => handleDownload(res)}
+                                    >
+                                        <GoDownload /> Download
+                                    </button>
+                                </div>
+                            ))
+                        )}
+                    </section>
+
+                    <section>
+                        <h2 className="module-section-title">Assignments</h2>
+                        {assignments.length > 0 && (
+                            <div className="module-panel module-calendar-wrap">
+                                <div className="module-calendar-head">
+                                    <h3>Deadline Calendar</h3>
+                                    <div className="module-calendar-nav">
+                                        <button
+                                            className="module-btn ghost"
+                                            onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}
+                                        >
+                                            Prev
+                                        </button>
+                                        <button
+                                            className="module-btn ghost"
+                                            onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}
+                                        >
+                                            Next
+                                        </button>
+                                    </div>
+                                </div>
+                                <p className="module-muted">
+                                    {calendarMonth.toLocaleString(undefined, { month: 'long', year: 'numeric' })}
+                                </p>
+                                <div className="module-calendar-grid">
+                                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                                        <div key={d} className="module-calendar-day">{d}</div>
+                                    ))}
+                                    {calendarDays.map((cell, idx) => (
+                                        <div
+                                            key={`${cell?.iso || 'empty'}-${idx}`}
+                                            className={`module-calendar-cell ${cell?.count ? 'has-deadline' : ''}`}
+                                            onMouseEnter={() => {
+                                                if (cell?.count) setHoveredDate(cell.iso);
+                                            }}
+                                            onMouseLeave={() => setHoveredDate('')}
+                                        >
+                                            {cell ? (
+                                                <>
+                                                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{cell.day}</div>
+                                                    {cell.count > 0 ? (
+                                                        <div style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>
+                                                            {cell.count} deadline{cell.count > 1 ? 's' : ''}
+                                                        </div>
+                                                    ) : null}
+                                                    {hoveredDate === cell.iso && (
+                                                        <div className="module-calendar-tooltip">
+                                                            <div className="module-tooltip-title">
+                                                                Due on {cell.iso}
+                                                            </div>
+                                                            {(deadlineResourcesMap.get(cell.iso) || []).map((resItem) => (
+                                                                <button
+                                                                    key={resItem.id}
+                                                                    className="module-btn ghost block"
+                                                                    onClick={() => handleDownload(resItem)}
+                                                                >
+                                                                    {resItem.title}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : null}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {assignments.length === 0 ? (
+                            <p className="module-muted">No assignments uploaded yet.</p>
+                        ) : (
+                            assignments.map((res) => {
+                                const today = toLocalDateKey(new Date());
+                                const isOverdue = !!res.deadline && res.deadline < today;
+                                return (
+                                    <div key={res.id} className="module-item-card">
+                                        <div>
+                                            <div className="module-chip assignment">
+                                                Assignment
+                                            </div>
+                                            <h3>{res.title}</h3>
+                                            <p className="module-muted-sm">
+                                                Deadline: {res.deadline || 'Not set'} {isOverdue ? '• Overdue' : ''}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            className="module-btn"
+                                            onClick={() => handleDownload(res)}
+                                        >
+                                            <GoDownload /> Download
+                                        </button>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </section>
+                </div>
+            </div>
+        </div>
+    );
+}

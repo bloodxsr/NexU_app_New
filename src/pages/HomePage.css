@@ -1,0 +1,232 @@
+.home-intro {
+    position: relative;
+    padding: clamp(4.2rem, 9vh, 7.2rem) 1.2rem;
+    background:
+        radial-gradient(1000px 460px at 15% 10%, rgba(255, 153, 97, 0.12), transparent 60%),
+        radial-gradient(900px 400px at 85% 5%, rgba(67, 167, 255, 0.12), transparent 56%),
+        linear-gradient(180deg, #050506 0%, #090b10 55%, #050506 100%);
+}
+
+.home-intro-inner {
+    width: min(1100px, 92vw);
+    margin: 0 auto;
+}
+
+.home-intro-kicker {
+    margin: 0;
+    font-size: 0.74rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.home-intro-title {
+    margin: 0.8rem 0 0;
+    max-width: 20ch;
+    font-size: clamp(1.65rem, 4.6vw, 3.95rem);
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+    text-transform: uppercase;
+}
+
+.home-intro-copy {
+    margin: 1rem 0 0;
+    max-width: 62ch;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.home-intro-actions {
+    margin-top: 1.6rem;
+    display: flex;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+}
+
+.home-intro-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    transition: transform 0.2s ease, box-shadow 0.24s ease, background-color 0.2s ease;
+}
+
+.home-intro-btn.primary {
+    background: linear-gradient(135deg, #ffffff, #e6e9ed);
+    color: #111;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+}
+
+.home-intro-btn.primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.38);
+}
+
+.home-intro-btn.ghost {
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.home-intro-btn.ghost:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.home-intro-grid {
+    margin-top: clamp(1.5rem, 4.5vw, 3rem);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.8rem;
+}
+
+.home-intro-card {
+    padding: 0.92rem 0.96rem 1.05rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #0a0d12;
+    box-shadow: none;
+    min-height: 122px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.home-intro-card:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    transform: translateY(-1px);
+}
+
+.home-intro-card-label {
+    margin: 0;
+    font-size: 0.64rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.66);
+    font-weight: 700;
+}
+
+.home-intro-card h3 {
+    margin: 0.56rem 0 0;
+    font-size: 1.02rem;
+    line-height: 1.22;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.home-credits {
+    position: relative;
+    padding: clamp(3.2rem, 9vh, 5.2rem) 1.25rem;
+    background:
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.92) 22%, #000 62%),
+        radial-gradient(1000px 300px at 50% -10%, rgba(255, 255, 255, 0.08), transparent 64%),
+        var(--color-black);
+}
+
+.footer-logo-loop {
+    width: min(1100px, 94vw);
+    margin: 0 auto 1.2rem;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.footer-logo-track {
+    padding: 0.72rem;
+}
+
+.logo-pill {
+    min-height: 36px;
+    min-width: 82px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.92rem;
+    transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.22s ease;
+}
+
+.logo-pill:hover {
+    border-color: rgba(255, 255, 255, 0.34);
+    background: rgba(255, 255, 255, 0.1);
+    transform: translateY(-1px);
+}
+
+.logo-pill img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+
+.home-credits-inner {
+    width: min(980px, 92vw);
+    margin: 0 auto;
+    padding: clamp(1.45rem, 3.2vw, 2rem) clamp(1.4rem, 4.2vw, 3.1rem);
+    text-align: center;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+}
+
+.home-credits-label {
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.76);
+}
+
+.home-credits-names {
+    margin: 0.65rem auto 0;
+    max-width: 22ch;
+    font-size: clamp(1.4rem, 4.4vw, 3rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: var(--color-white);
+}
+
+.home-credits-names span {
+    display: inline-block;
+    margin: 0 0.3ch;
+    font-size: 0.62em;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+@media (max-width: 640px) {
+    .home-intro-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .home-intro-title {
+        max-width: 100%;
+    }
+
+    .home-credits-inner {
+        border-radius: 14px;
+    }
+
+    .home-credits-label {
+        letter-spacing: 0.14em;
+    }
+}

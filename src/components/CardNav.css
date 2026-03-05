@@ -1,0 +1,299 @@
+.card-nav-container {
+    position: fixed;
+    top: 1.2em;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(92vw, 980px);
+    z-index: 99;
+    box-sizing: border-box;
+}
+
+.card-nav {
+    display: block;
+    height: 60px;
+    padding: 0;
+    background:
+        linear-gradient(145deg, rgba(12, 12, 16, 0.94), rgba(8, 8, 12, 0.92)),
+        rgba(0, 0, 0, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.34),
+        0 2px 0 rgba(255, 255, 255, 0.18) inset;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    position: relative;
+    overflow: hidden;
+    will-change: height;
+}
+
+.card-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(700px 70px at 50% -20%, rgba(255, 255, 255, 0.12), transparent 70%),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.08), transparent 20%, transparent 80%, rgba(255, 255, 255, 0.08));
+    pointer-events: none;
+}
+
+.card-nav-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.45rem 0.5rem 0.5rem 0.9rem;
+    z-index: 2;
+}
+
+.hamburger-menu {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    gap: 6px;
+    padding: 0 0.5rem;
+    border-radius: 10px;
+    transition: background-color 0.2s ease;
+}
+
+.hamburger-menu:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.hamburger-menu:hover .hamburger-line {
+    opacity: 1;
+}
+
+.hamburger-line {
+    width: 26px;
+    height: 2px;
+    background-color: currentColor;
+    transition:
+        transform 0.25s ease,
+        opacity 0.2s ease,
+        margin 0.3s ease;
+    transform-origin: 50% 50%;
+}
+
+.hamburger-menu.open .hamburger-line:first-child {
+    transform: translateY(4px) rotate(45deg);
+}
+
+.hamburger-menu.open .hamburger-line:last-child {
+    transform: translateY(-4px) rotate(-45deg);
+}
+
+.logo-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.08rem;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+}
+
+.card-nav-logo-text {
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1;
+    color: var(--color-white);
+}
+
+.card-nav-logo-subtext {
+    font-size: 0.58rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.56);
+    line-height: 1;
+}
+
+.card-nav-cta-button {
+    background:
+        linear-gradient(130deg, rgba(255, 255, 255, 0.95), rgba(226, 228, 233, 0.94));
+    color: #12131a;
+    border: none;
+    border-radius: 9px;
+    padding: 0 1.05rem;
+    height: calc(100% - 12px);
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.24s ease;
+    font-size: 0.79rem;
+    letter-spacing: 0.03em;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.24);
+}
+
+.card-nav-cta-button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 26px rgba(0, 0, 0, 0.3);
+}
+
+.auth-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    height: 100%;
+}
+
+.user-role-badge {
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.84);
+    letter-spacing: 0.1em;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 0.28rem 0.52rem;
+    border-radius: 6px;
+}
+
+.logout-button {
+    background: linear-gradient(130deg, #ff7f59, #f2552f);
+    color: var(--color-white);
+}
+
+.card-nav-content {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 60px;
+    bottom: 0;
+    padding: 0.55rem;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.card-nav.open .card-nav-content {
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.nav-card {
+    height: 100%;
+    flex: 1 1 0;
+    min-width: 0;
+    border-radius: 11px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 13px 14px;
+    gap: 7px;
+    user-select: none;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+}
+
+.nav-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(400px 110px at 0% 0%, rgba(255, 255, 255, 0.16), transparent 60%);
+    pointer-events: none;
+}
+
+.nav-card-label {
+    font-weight: 700;
+    font-size: 1.18rem;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+}
+
+.nav-card-links {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.nav-card-link {
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+    font-family: inherit;
+}
+
+.nav-card-link:hover {
+    opacity: 0.88;
+    transform: translateX(4px);
+}
+
+.nav-card-link-icon {
+    flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+    .card-nav-container {
+        width: min(95vw, 680px);
+        top: 0.8em;
+    }
+
+    .card-nav-top {
+        padding: 0.45rem 0.8rem;
+        justify-content: space-between;
+    }
+
+    .hamburger-menu {
+        order: 2;
+    }
+
+    .logo-container {
+        position: static;
+        transform: none;
+        order: 1;
+    }
+
+    .card-nav-cta-button {
+        display: none;
+    }
+
+    .card-nav-content {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 0.5rem;
+        bottom: 0;
+        justify-content: flex-start;
+    }
+
+    .nav-card {
+        height: auto;
+        min-height: 60px;
+        flex: 1 1 auto;
+        max-height: none;
+    }
+
+    .nav-card-label {
+        font-size: 1.02rem;
+    }
+
+    .nav-card-link {
+        font-size: 0.86rem;
+    }
+}

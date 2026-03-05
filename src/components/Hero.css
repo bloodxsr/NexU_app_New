@@ -1,0 +1,112 @@
+.hero-container {
+    position: relative;
+    height: 100vh;
+    width: 100%;
+    overflow: hidden;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+
+.hero-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: transparent;
+    z-index: 1;
+}
+
+.hero-content {
+    position: relative;
+    z-index: 10;
+    mix-blend-mode: difference;
+    color: var(--color-white);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.hero-content h1 {
+    font-weight: 800;
+    line-height: 0.8;
+    margin: 0;
+    letter-spacing: -0.05em;
+    -webkit-text-stroke: 3px rgba(0, 0, 0, 0.9);
+    paint-order: stroke fill;
+    pointer-events: none;
+    /* Let clicks pass through if needed */
+}
+
+.white-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.7);
+    /* Dark dimming overlay */
+    backdrop-filter: blur(4px);
+    /* Low-cost frosted glass effect */
+    -webkit-backdrop-filter: blur(4px);
+    color: var(--color-white);
+    z-index: 20;
+    /* High z-index to cover the NEXU text (z-index: 10) */
+    will-change: transform;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.hero-subtitle-container {
+    width: 100%;
+    text-align: center;
+    padding: 0 5vw;
+}
+
+.hero-subtitle {
+    margin: 0;
+    font-size: clamp(1.5rem, 3.5vw, 3.5rem);
+    /* Larger size since it's now the main focus */
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    /* Tighter letter spacing for Iceberg aesthetic */
+    line-height: 1.2;
+}
+
+.hero-text {
+    position: relative;
+    z-index: 2;
+    color: var(--color-white);
+    text-align: center;
+    will-change: transform;
+}
+
+.hero-text h1 {
+    font-size: clamp(4rem, 15vw, 15rem);
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    line-height: 1;
+    text-transform: uppercase;
+    margin: 0;
+}
+
+.hero-rotating-text {
+    margin-top: 1rem;
+    font-size: clamp(1rem, 2vw, 1.5rem);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.85);
+    display: flex;
+    justify-content: center;
+}
+
+.rotating-overflow {
+    overflow: hidden;
+    padding-bottom: 4px;
+}
