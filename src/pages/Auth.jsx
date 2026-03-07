@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
+import ScrollCanvas from '../components/ScrollCanvas';
 import './Auth.css';
 
 export default function Auth() {
@@ -56,6 +57,9 @@ export default function Auth() {
 
     return (
         <div className="auth-page">
+            <div style={{ position: 'absolute', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 0 }}>
+                <ScrollCanvas />
+            </div>
             <div className="auth-container">
                 <div className="auth-card">
                     <div className="auth-header">

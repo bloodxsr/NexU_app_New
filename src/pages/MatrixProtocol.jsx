@@ -50,7 +50,7 @@ export default function MatrixProtocol() {
     // Fetch Messages for Selected Room
     useEffect(() => {
         if (!client || !selectedChannelId) return;
-        setIsLoadingMessages(true);
+        setTimeout(() => setIsLoadingMessages(true), 0);
 
         const room = client.getRoom(selectedChannelId);
         if (room) {
@@ -64,12 +64,12 @@ export default function MatrixProtocol() {
                     body: e.getContent().body,
                     created_at: e.getDate(),
                 }));
-            setMessages(formattedMessages);
+            setTimeout(() => setMessages(formattedMessages), 0);
         }
-        setIsLoadingMessages(false);
+        setTimeout(() => setIsLoadingMessages(false), 0);
 
         // Listen for new messages
-        const handleTimelineEvent = (event, roomEvent, toStartOfTimeline) => {
+        const handleTimelineEvent = (event, roomEvent) => {
             if (roomEvent.roomId === selectedChannelId && event.getType() === 'm.room.message') {
                 setMessages(prev => [...prev, {
                     id: event.getId(),

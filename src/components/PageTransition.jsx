@@ -8,7 +8,7 @@ export default function PageTransition({ children }) {
 
     useEffect(() => {
         window.scrollTo(0, 0);
-        setLoading(true);
+        setTimeout(() => setLoading(true), 0);
         const timer = setTimeout(() => setLoading(false), 1300);
         return () => clearTimeout(timer);
     }, [location.pathname]);

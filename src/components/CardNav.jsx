@@ -24,7 +24,7 @@ const CardNav = ({
 
     const calculateHeight = () => {
         const navEl = navRef.current;
-        if (!navEl) return 260;
+        if (!navEl) return 160;
 
         const isMobile = window.matchMedia('(max-width: 768px)').matches;
         if (isMobile) {
@@ -53,7 +53,7 @@ const CardNav = ({
                 return topBar + contentHeight + padding;
             }
         }
-        return 260;
+        return 160;
     };
 
     const createTimeline = () => {

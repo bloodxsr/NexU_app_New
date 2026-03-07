@@ -637,7 +637,9 @@ async fn auth_signup(
         return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
     }
 
-    let token = new_id().replace('-', "") + &new_id().replace('-', "");
+    let mut token_bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut token_bytes);
+    let token = hex::encode(token_bytes);
     let expires = (Utc::now() + Duration::hours(SESSION_TTL_HOURS)).to_rfc3339();
     if let Err(e) = conn.execute(
         "INSERT INTO sessions (id,user_id,token_hash,created_at,expires_at,last_seen_at,user_agent,ip) VALUES (?,?,?,?,?,?,?,?)",
@@ -765,7 +767,9 @@ async fn auth_signin(
     if !verify_password(password, &user.password) {
         return err(StatusCode::UNAUTHORIZED, "Invalid login credentials");
     }
-    let token = new_id().replace('-', "") + &new_id().replace('-', "");
+    let mut token_bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut token_bytes);
+    let token = hex::encode(token_bytes);
     let expires = (Utc::now() + Duration::hours(SESSION_TTL_HOURS)).to_rfc3339();
     if let Err(e) = conn.execute(
         "INSERT INTO sessions (id,user_id,token_hash,created_at,expires_at,last_seen_at,user_agent,ip) VALUES (?,?,?,?,?,?,?,?)",
@@ -836,15 +840,17 @@ async fn list_students(
     if section != "ALL" && !valid_sections().contains(section.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid section filter");
     }
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = match state.db.get() {
         Ok(c) => c,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
     };
-    let mut stmt = match conn.prepare("SELECT id,email,username,role,field_of_study,semester,section,created_at,updated_at FROM profiles WHERE role='student' AND (?='ALL' OR field_of_study=?) AND (?='ALL' OR semester=?) AND (?='ALL' OR section=?) ORDER BY email ASC") {
+    let mut stmt = match conn.prepare("SELECT id,email,username,role,field_of_study,semester,section,created_at,updated_at FROM profiles WHERE role='student' AND (?='ALL' OR field_of_study=?) AND (?='ALL' OR semester=?) AND (?='ALL' OR section=?) ORDER BY email ASC LIMIT ? OFFSET ?") {
         Ok(s) => s,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
     };
-    let rows = match stmt.query_map(params![field, field, semester, semester, section, section], |r| {
+    let rows = match stmt.query_map(params![field, field, semester, semester, section, section, limit, offset], |r| {
         Ok(json!({"id":r.get::<_,String>(0)?,"email":r.get::<_,String>(1)?,"username":r.get::<_,Option<String>>(2)?,"role":r.get::<_,String>(3)?,"field_of_study":r.get::<_,Option<String>>(4)?,"semester":r.get::<_,Option<String>>(5)?,"section":r.get::<_,Option<String>>(6)?,"created_at":r.get::<_,String>(7)?,"updated_at":r.get::<_,String>(8)?}))
     }) {
         Ok(rows) => rows,
@@ -907,21 +913,23 @@ async fn attendance_for_student(
     if subject != "ALL" && !valid_subjects().contains(subject.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid subject filter");
     }
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = state.db.get().unwrap();
     let mut stmt = if subject == "ALL" {
-        conn.prepare("SELECT * FROM attendance WHERE student_id=? ORDER BY date DESC")
+        conn.prepare("SELECT * FROM attendance WHERE student_id=? ORDER BY date DESC LIMIT ? OFFSET ?")
             .unwrap()
     } else {
-        conn.prepare("SELECT * FROM attendance WHERE student_id=? AND subject=? ORDER BY date DESC")
+        conn.prepare("SELECT * FROM attendance WHERE student_id=? AND subject=? ORDER BY date DESC LIMIT ? OFFSET ?")
             .unwrap()
     };
     let data: Vec<Value> = if subject == "ALL" {
-        stmt.query_map(params![student_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"student_id":r.get::<_,String>(1)?,"date":r.get::<_,String>(2)?,"subject":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"marked_by":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?,"updated_at":r.get::<_,String>(7)?})))
+        stmt.query_map(params![student_id, limit, offset], |r| Ok(json!({"id":r.get::<_,String>(0)?,"student_id":r.get::<_,String>(1)?,"date":r.get::<_,String>(2)?,"subject":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"marked_by":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?,"updated_at":r.get::<_,String>(7)?})))
             .unwrap()
             .filter_map(Result::ok)
             .collect()
     } else {
-        stmt.query_map(params![student_id, subject], |r| Ok(json!({"id":r.get::<_,String>(0)?,"student_id":r.get::<_,String>(1)?,"date":r.get::<_,String>(2)?,"subject":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"marked_by":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?,"updated_at":r.get::<_,String>(7)?})))
+        stmt.query_map(params![student_id, subject, limit, offset], |r| Ok(json!({"id":r.get::<_,String>(0)?,"student_id":r.get::<_,String>(1)?,"date":r.get::<_,String>(2)?,"subject":r.get::<_,String>(3)?,"status":r.get::<_,String>(4)?,"marked_by":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?,"updated_at":r.get::<_,String>(7)?})))
             .unwrap()
             .filter_map(Result::ok)
             .collect()
@@ -1025,15 +1033,17 @@ async fn list_resources(
     if !valid_sections().contains(section.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid section");
     }
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = match state.db.get() {
         Ok(c) => c,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
     };
-    let mut stmt = match conn.prepare("SELECT id,title,file_url,type,teacher_id,field_of_study,semester,section,deadline,created_at FROM resources WHERE field_of_study=? AND (semester=? OR semester IS NULL OR semester='ALL') AND (section=? OR section IS NULL OR section='ALL') ORDER BY created_at DESC") {
+    let mut stmt = match conn.prepare("SELECT id,title,file_url,type,teacher_id,field_of_study,semester,section,deadline,created_at FROM resources WHERE field_of_study=? AND (semester=? OR semester IS NULL OR semester='ALL') AND (section=? OR section IS NULL OR section='ALL') ORDER BY created_at DESC LIMIT ? OFFSET ?") {
         Ok(s) => s,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
     };
-    let rows = match stmt.query_map(params![field, semester, section], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"file_url":r.get::<_,String>(2)?,"type":r.get::<_,String>(3)?,"teacher_id":r.get::<_,String>(4)?,"field_of_study":r.get::<_,String>(5)?,"semester":r.get::<_,Option<String>>(6)?,"section":r.get::<_,Option<String>>(7)?,"deadline":r.get::<_,Option<String>>(8)?,"created_at":r.get::<_,String>(9)?}))) {
+    let rows = match stmt.query_map(params![field, semester, section, limit, offset], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"file_url":r.get::<_,String>(2)?,"type":r.get::<_,String>(3)?,"teacher_id":r.get::<_,String>(4)?,"field_of_study":r.get::<_,String>(5)?,"semester":r.get::<_,Option<String>>(6)?,"section":r.get::<_,Option<String>>(7)?,"deadline":r.get::<_,Option<String>>(8)?,"created_at":r.get::<_,String>(9)?}))) {
         Ok(rows) => rows,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
     };
@@ -1062,7 +1072,12 @@ async fn upload_resource_pdf(
         .get("name")
         .cloned()
         .unwrap_or_else(|| "resource.pdf".into());
-    let safe: String = name
+    let file_name = std::path::Path::new(&name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("resource.pdf");
+        
+    let safe: String = file_name
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || "._-".contains(c) {
@@ -1298,9 +1313,11 @@ async fn list_assignments(
     } else {
         reqp.id
     };
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = state.db.get().unwrap();
-    let mut stmt=conn.prepare("SELECT id,user_id,title,description,due_date,status,created_at,updated_at FROM assignments WHERE user_id=? ORDER BY due_date ASC, created_at DESC").unwrap();
-    let rows=stmt.query_map(params![user_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"user_id":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"description":r.get::<_,String>(3)?,"due_date":r.get::<_,String>(4)?,"status":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?,"updated_at":r.get::<_,String>(7)?}))).unwrap();
+    let mut stmt=conn.prepare("SELECT id,user_id,title,description,due_date,status,created_at,updated_at FROM assignments WHERE user_id=? ORDER BY due_date ASC, created_at DESC LIMIT ? OFFSET ?").unwrap();
+    let rows=stmt.query_map(params![user_id, limit, offset], |r| Ok(json!({"id":r.get::<_,String>(0)?,"user_id":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"description":r.get::<_,String>(3)?,"due_date":r.get::<_,String>(4)?,"status":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?,"updated_at":r.get::<_,String>(7)?}))).unwrap();
     ok(json!({"data": rows.filter_map(Result::ok).collect::<Vec<_>>()}))
 }
 
@@ -1392,9 +1409,11 @@ async fn list_schedule(
     } else {
         reqp.id
     };
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = state.db.get().unwrap();
-    let mut stmt=conn.prepare("SELECT id,user_id,title,day,slot,location,created_at FROM schedules WHERE user_id=? ORDER BY day ASC, slot ASC").unwrap();
-    let rows=stmt.query_map(params![user_id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"user_id":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"day":r.get::<_,String>(3)?,"slot":r.get::<_,String>(4)?,"location":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?}))).unwrap();
+    let mut stmt=conn.prepare("SELECT id,user_id,title,day,slot,location,created_at FROM schedules WHERE user_id=? ORDER BY day ASC, slot ASC LIMIT ? OFFSET ?").unwrap();
+    let rows=stmt.query_map(params![user_id, limit, offset], |r| Ok(json!({"id":r.get::<_,String>(0)?,"user_id":r.get::<_,String>(1)?,"title":r.get::<_,String>(2)?,"day":r.get::<_,String>(3)?,"slot":r.get::<_,String>(4)?,"location":r.get::<_,String>(5)?,"created_at":r.get::<_,String>(6)?}))).unwrap();
     ok(json!({"data": rows.filter_map(Result::ok).collect::<Vec<_>>()}))
 }
 
@@ -1461,16 +1480,18 @@ async fn delete_schedule(
     ok(json!({"ok": true}))
 }
 
-async fn list_channels(State(state): State<AppState>, headers: HeaderMap) -> impl IntoResponse {
+async fn list_channels(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> impl IntoResponse {
     if session_user(&state, &headers).is_none() {
         return err(StatusCode::UNAUTHORIZED, "Unauthorized");
     }
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = state.db.get().unwrap();
     let mut stmt = conn
-        .prepare("SELECT id,name FROM channels ORDER BY name ASC")
+        .prepare("SELECT id,name FROM channels ORDER BY name ASC LIMIT ? OFFSET ?")
         .unwrap();
     let rows = stmt
-        .query_map([], |r| {
+        .query_map(params![limit, offset], |r| {
             Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?}))
         })
         .unwrap();
@@ -1481,13 +1502,16 @@ async fn list_messages(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(q): Query<HashMap<String, String>>
 ) -> impl IntoResponse {
     if session_user(&state, &headers).is_none() {
         return err(StatusCode::UNAUTHORIZED, "Unauthorized");
     }
+    let limit = q.get("limit").and_then(|v| v.parse::<i64>().ok()).unwrap_or(100);
+    let offset = q.get("offset").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let conn = state.db.get().unwrap();
-    let mut stmt=conn.prepare("SELECT id,channel_id,sender_id,sender_email,body,created_at FROM channel_messages WHERE channel_id=? ORDER BY created_at ASC").unwrap();
-    let rows=stmt.query_map(params![id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"channel_id":r.get::<_,String>(1)?,"sender_id":r.get::<_,String>(2)?,"sender_email":r.get::<_,String>(3)?,"body":r.get::<_,String>(4)?,"created_at":r.get::<_,String>(5)?}))).unwrap();
+    let mut stmt=conn.prepare("SELECT id,channel_id,sender_id,sender_email,body,created_at FROM channel_messages WHERE channel_id=? ORDER BY created_at ASC LIMIT ? OFFSET ?").unwrap();
+    let rows=stmt.query_map(params![id, limit, offset], |r| Ok(json!({"id":r.get::<_,String>(0)?,"channel_id":r.get::<_,String>(1)?,"sender_id":r.get::<_,String>(2)?,"sender_email":r.get::<_,String>(3)?,"body":r.get::<_,String>(4)?,"created_at":r.get::<_,String>(5)?}))).unwrap();
     ok(json!({"data": rows.filter_map(Result::ok).collect::<Vec<_>>()}))
 }
 

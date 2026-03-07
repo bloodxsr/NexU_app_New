@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import Lenis from '@studio-freight/lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 
 import './App.css';
 import CardNav from './components/CardNav';
@@ -138,6 +138,8 @@ function AppContent() {
               <Route path="/problem" element={<ProblemPage />} />
               <Route path="/features" element={<FeaturesPage />} />
               <Route path="/tech" element={<TechPage />} />
+              <Route path="/techstack" element={<Navigate to="/tech" replace />} />
+              <Route path="/tech-stack" element={<Navigate to="/tech" replace />} />
               <Route path="/login" element={<Auth />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/teacher/upload" element={<TeacherUpload />} />

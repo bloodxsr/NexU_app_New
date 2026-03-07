@@ -19,7 +19,7 @@ body {
   background-color: var(--color-black);
   color: var(--color-white);
   font-family: var(--font-primary);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;

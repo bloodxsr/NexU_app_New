@@ -31,28 +31,29 @@ export default function Resources() {
         },
     });
 
-    const resources = resourcesQuery.data ?? [];
+    const resourcesData = resourcesQuery.data;
+    const resources = resourcesData ?? [];
     const resourcesError = resourcesQuery.error?.message || '';
     const notes = resources.filter((res) => res.type === 'note');
     const assignments = resources.filter((res) => res.type === 'assignment');
     const deadlineMap = useMemo(() => {
         const map = new Map();
-        assignments.forEach((item) => {
-            if (!item.deadline) return;
+        (resourcesData || []).forEach((item) => {
+            if (item.type !== 'assignment' || !item.deadline) return;
             map.set(item.deadline, (map.get(item.deadline) || 0) + 1);
         });
         return map;
-    }, [assignments]);
+    }, [resourcesData]);
 
     const deadlineResourcesMap = useMemo(() => {
         const map = new Map();
-        assignments.forEach((item) => {
-            if (!item.deadline) return;
+        (resourcesData || []).forEach((item) => {
+            if (item.type !== 'assignment' || !item.deadline) return;
             if (!map.has(item.deadline)) map.set(item.deadline, []);
             map.get(item.deadline).push(item);
         });
         return map;
-    }, [assignments]);
+    }, [resourcesData]);
 
     const calendarDays = useMemo(() => {
         const year = calendarMonth.getFullYear();

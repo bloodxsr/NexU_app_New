@@ -3,7 +3,7 @@
     top: 0;
     left: 0;
     width: 100%;
-    padding: 2rem 3rem;
+    padding: 0.5rem 3rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -13,7 +13,7 @@
 }
 
 .site-header.scrolled {
-    padding: 1rem 3rem;
+    padding: 0.25rem 3rem;
     background-color: rgba(0, 0, 0, 0.85);
     /* Dark semi-transparent background */
     backdrop-filter: blur(10px);

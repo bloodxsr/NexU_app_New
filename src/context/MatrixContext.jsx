@@ -1,4 +1,5 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+/* eslint-disable react-refresh/only-export-components */
+import React, { createContext, useState, useContext } from 'react';
 import * as sdk from 'matrix-js-sdk';
 
 export const MatrixContext = createContext();
@@ -36,7 +37,7 @@ export const MatrixProvider = ({ children }) => {
             setClient(newClient);
 
             // Set up sync state listeners
-            newClient.on('sync', (state, prevState, res) => {
+            newClient.on('sync', (state, _prevState, res) => {
                 if (state === 'PREPARED') {
                     setIsSyncing(true);
                     console.log("Matrix sync prepared");
@@ -95,7 +96,7 @@ export const MatrixProvider = ({ children }) => {
             await newClient.startClient({ initialSyncLimit: 10 });
             setClient(newClient);
 
-            newClient.on('sync', (state, prevState, res) => {
+            newClient.on('sync', (state) => {
                 if (state === 'PREPARED') {
                     setIsSyncing(true);
                 } else if (state === 'ERROR') {

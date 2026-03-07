@@ -15,7 +15,7 @@ const toLocalDateKey = (dateLike = new Date()) => {
 };
 
 export default function AssignmentsScheduling() {
-    const { user, profile, loading: authLoading, profileError, isTeacher } = useAuth();
+    const { user, loading: authLoading, profileError, isTeacher } = useAuth();
     const queryClient = useQueryClient();
 
     const [taskTitle, setTaskTitle] = useState('');
@@ -89,16 +89,17 @@ export default function AssignmentsScheduling() {
         },
     });
 
-    const assignments = assignmentsQuery.data ?? [];
+    const assignmentsData = assignmentsQuery.data;
+    const assignments = assignmentsData ?? [];
     const schedule = scheduleQuery.data ?? [];
     const deadlineMap = useMemo(() => {
         const map = new Map();
-        assignments.forEach((item) => {
+        (assignmentsData || []).forEach((item) => {
             if (!item.due_date) return;
             map.set(item.due_date, (map.get(item.due_date) || 0) + 1);
         });
         return map;
-    }, [assignments]);
+    }, [assignmentsData]);
 
     const calendarDays = useMemo(() => {
         const year = calendarMonth.getFullYear();

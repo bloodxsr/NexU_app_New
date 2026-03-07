@@ -56,15 +56,15 @@ export default function Attendance() {
 
     useEffect(() => {
         if (studentsQuery.error) {
-            setMessage('Error fetching students: ' + studentsQuery.error.message);
+            setTimeout(() => setMessage('Error fetching students: ' + studentsQuery.error.message), 0);
         } else if (attendanceQuery.error) {
-            setMessage('Error fetching attendance: ' + attendanceQuery.error.message);
+            setTimeout(() => setMessage('Error fetching attendance: ' + attendanceQuery.error.message), 0);
         }
     }, [studentsQuery.error, attendanceQuery.error]);
 
     useEffect(() => {
         if (isTeacher) {
-            setSelectedStudents({});
+            setTimeout(() => setSelectedStudents({}), 0);
         }
     }, [isTeacher, selectedField, teacherSubject]);
 

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import reactLogo from '../assets/react.svg';
 import './Page.css';
 import useIcebergEntry from './useIcebergEntry';
 
