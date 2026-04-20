@@ -17,6 +17,7 @@ dist-ssr
 .vscode/*
 !.vscode/extensions.json
 .idea
+.vs/
 .DS_Store
 *.suo
 *.ntvs*
@@ -37,6 +38,8 @@ data/uploads/
 
 # Local scratch/secret files
 password
+backend/scratch.txt
+scratch.txt
 
 # Database temporary files
 data/*.db-shm

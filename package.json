@@ -16,6 +16,8 @@
     "express": "^5.2.1",
     "gsap": "^3.14.2",
     "helmet": "^8.1.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.7",
     "lucide-react": "^0.575.0",
     "mathjs": "^15.1.1",
     "matrix-js-sdk": "^41.1.0-rc.0",
@@ -24,7 +26,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-icons": "^5.5.0",
-    "react-router-dom": "^7.13.1"
+    "react-router-dom": "^7.13.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

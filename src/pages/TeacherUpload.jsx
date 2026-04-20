@@ -35,14 +35,6 @@ export default function TeacherUpload() {
         });
     };
 
-    const fileToDataUrl = (fileBlob) =>
-        new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ''));
-            reader.onerror = () => reject(new Error('Failed to read PDF file'));
-            reader.readAsDataURL(fileBlob);
-        });
-
     const handleUpload = async (e) => {
         e.preventDefault();
         if (!file) return setMessage({ text: 'Please select a file', type: 'error' });
@@ -54,19 +46,23 @@ export default function TeacherUpload() {
         setMessage({ text: 'Uploading...', type: 'info' });
 
         try {
-            if (file.type !== 'application/pdf') {
-                throw new Error('Only PDF uploads are allowed');
+            const allowedTypes = [
+                'application/pdf',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.ms-powerpoint',
+                'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+            ];
+
+            if (!allowedTypes.includes(file.type)) {
+                throw new Error('Only PDF, DOCX, and PPTX formats are allowed');
             }
             if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-                throw new Error('PDF file size must be under 12MB');
+                throw new Error('File size must be under 12MB');
             }
             const chosenField = field;
-            const dataUrl = await fileToDataUrl(file);
-            if (!dataUrl.startsWith('data:application/pdf;base64,')) {
-                throw new Error('Invalid PDF encoding');
-            }
-
-            await uploadResource(file, chosenField, dataUrl);
+            const publicUrl = await resourceApi.uploadPdf(file);
+            await uploadResource(file, chosenField, publicUrl);
 
             setMessage({ text: 'Resource uploaded successfully!', type: 'success' });
             setTitle('');
@@ -165,15 +161,15 @@ export default function TeacherUpload() {
                         )}
 
                         <div className="form-group">
-                            <label>PDF File</label>
+                            <label>Document File</label>
                             <label className="module-file-drop">
                                 <input
                                     type="file"
-                                    accept=".pdf"
+                                    accept=".pdf,.doc,.docx,.ppt,.pptx"
                                     onChange={(e) => setFile(e.target.files[0])}
                                     required
                                 />
-                                <span className="title">Choose PDF</span>
+                                <span className="title">Choose File (PDF, DOCX, PPTX)</span>
                                 <span className="subtitle">Max 12MB. Upload a clean, readable document.</span>
                             </label>
                             {file ? (
@@ -203,7 +199,7 @@ export default function TeacherUpload() {
                     <aside className="module-panel module-upload-aside">
                         <h3>Publishing Rules</h3>
                         <ul className="module-upload-rules">
-                            <li>Only PDF files are accepted.</li>
+                            <li>PDF, DOCX, and PPTX files are accepted.</li>
                             <li>Maximum file size is 12MB.</li>
                             <li>Assignments require a deadline.</li>
                             <li>Students only see resources for their branch.</li>

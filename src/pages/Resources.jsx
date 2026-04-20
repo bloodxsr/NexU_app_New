@@ -18,6 +18,7 @@ export default function Resources() {
     const { user, profile, loading: authLoading, profileError } = useAuth();
     const [calendarMonth, setCalendarMonth] = useState(new Date());
     const [hoveredDate, setHoveredDate] = useState('');
+    const [viewingResource, setViewingResource] = useState(null);
 
     const resourcesQuery = useQuery({
         queryKey: ['resources', profile?.field_of_study, profile?.semester, profile?.section],
@@ -113,6 +114,32 @@ export default function Resources() {
 
     return (
         <div className="page-container module-page">
+            {viewingResource && (
+                <div className="pdf-viewer-overlay" style={{
+                    position: 'fixed', inset: 0, zIndex: 9999, background: '#000000', display: 'flex', flexDirection: 'column'
+                }}>
+                    <div className="pdf-viewer-header" style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderBottom: '1px solid rgba(255,255,255,0.08)', background: '#000000'
+                    }}>
+                        <h2 style={{ margin: 0, fontSize: '1.2rem', color: '#fff', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{viewingResource.title}</h2>
+                        <div style={{ display: 'flex', gap: '1rem' }}>
+                            <button className="module-btn" onClick={() => handleDownload(viewingResource)}>
+                                <GoDownload /> Download File
+                            </button>
+                            <button className="module-btn ghost" onClick={() => setViewingResource(null)}>
+                                Close Viewer
+                            </button>
+                        </div>
+                    </div>
+                    <div className="pdf-viewer-body" style={{ flex: 1, position: 'relative' }}>
+                        <iframe 
+                            src={viewingResource.file_url} 
+                            style={{ width: '100%', height: '100%', border: 'none' }}
+                            title={viewingResource.title}
+                        />
+                    </div>
+                </div>
+            )}
             <div className="page-content module-content">
                 <div className="module-header">
                     <p className="module-kicker">Resources</p>
@@ -151,12 +178,15 @@ export default function Resources() {
                                             Uploaded: {new Date(res.created_at).toLocaleDateString()}
                                         </p>
                                     </div>
-                                    <button
-                                        className="module-btn"
-                                        onClick={() => handleDownload(res)}
-                                    >
-                                        <GoDownload /> Download
-                                    </button>
+                                    {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
+                                        <button className="module-btn" onClick={() => setViewingResource(res)}>
+                                            View PDF
+                                        </button>
+                                    ) : (
+                                        <button className="module-btn" onClick={() => handleDownload(res)}>
+                                            <GoDownload /> Download
+                                        </button>
+                                    )}
                                 </div>
                             ))
                         )}
@@ -212,15 +242,18 @@ export default function Resources() {
                                                             <div className="module-tooltip-title">
                                                                 Due on {cell.iso}
                                                             </div>
-                                                            {(deadlineResourcesMap.get(cell.iso) || []).map((resItem) => (
-                                                                <button
-                                                                    key={resItem.id}
-                                                                    className="module-btn ghost block"
-                                                                    onClick={() => handleDownload(resItem)}
-                                                                >
-                                                                    {resItem.title}
-                                                                </button>
-                                                            ))}
+                                                            {(deadlineResourcesMap.get(cell.iso) || []).map((resItem) => {
+                                                                const isPdf = resItem.file_url && resItem.file_url.startsWith('data:application/pdf');
+                                                                return (
+                                                                    <button
+                                                                        key={resItem.id}
+                                                                        className="module-btn ghost block"
+                                                                        onClick={() => isPdf ? setViewingResource(resItem) : handleDownload(resItem)}
+                                                                    >
+                                                                        {isPdf ? `View: ${resItem.title}` : `Download: ${resItem.title}`}
+                                                                    </button>
+                                                                );
+                                                            })}
                                                         </div>
                                                     )}
                                                 </>
@@ -248,12 +281,15 @@ export default function Resources() {
                                             </p>
                                         </div>
 
-                                        <button
-                                            className="module-btn"
-                                            onClick={() => handleDownload(res)}
-                                        >
-                                            <GoDownload /> Download
-                                        </button>
+                                        {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
+                                            <button className="module-btn" onClick={() => setViewingResource(res)}>
+                                                View PDF
+                                            </button>
+                                        ) : (
+                                            <button className="module-btn" onClick={() => handleDownload(res)}>
+                                                <GoDownload /> Download
+                                            </button>
+                                        )}
                                     </div>
                                 );
                             })

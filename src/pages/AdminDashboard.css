@@ -1,0 +1,128 @@
+.admin-portal-page {
+    padding-top: 100px;
+}
+
+.admin-header {
+    margin-bottom: 2rem;
+}
+
+.admin-tables-container {
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+}
+
+.admin-table-section h2 {
+    margin-bottom: 1rem;
+    font-size: 1.5rem;
+    color: var(--color-white);
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.admin-table th, .admin-table td {
+    padding: 1rem;
+    text-align: left;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.admin-table th {
+    background: rgba(255, 255, 255, 0.03);
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--color-gray);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.admin-table tr:hover {
+    background: rgba(255, 255, 255, 0.04);
+}
+
+/* Hover Tooltip logic */
+.hover-target {
+    position: relative;
+    cursor: help;
+    display: inline-block;
+    border-bottom: 1px dashed var(--color-gray);
+}
+
+.hover-info {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(20, 20, 20, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    width: max-content;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s ease;
+    z-index: 100;
+    color: var(--color-white);
+    font-size: 0.85rem;
+    backdrop-filter: blur(10px);
+}
+
+.hover-info p {
+    margin: 0.25rem 0;
+    line-height: 1.4;
+}
+
+.hover-target:hover .hover-info {
+    opacity: 1;
+    transform: translateX(-50%) translateY(-10px);
+}
+
+/* RFID form */
+.rfid-admin-form {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.rfid-admin-form input {
+    padding: 0.4rem 0.6rem;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    color: var(--color-white);
+    font-size: 0.85rem;
+    width: 130px;
+}
+
+.rfid-admin-form input:focus {
+    outline: none;
+    border-color: var(--color-orange);
+}
+
+.rfid-admin-form button {
+    padding: 0.4rem 0.8rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--color-white);
+    border: none;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.rfid-admin-form button:hover:not(:disabled) {
+    background: var(--color-orange);
+    color: var(--color-black);
+}
+
+.rfid-admin-form button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

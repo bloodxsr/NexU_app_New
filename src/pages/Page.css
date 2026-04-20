@@ -1034,13 +1034,8 @@
     margin-bottom: 2rem;
     padding: clamp(1.2rem, 2.8vw, 1.8rem);
     border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background:
-        radial-gradient(700px 150px at 15% 0%, rgba(255, 255, 255, 0.09), transparent 65%),
-        linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
-    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #000000;
 }
 
 .dashboard-kicker {
@@ -1094,14 +1089,13 @@
 }
 
 .dashboard-action.primary {
-    background: linear-gradient(130deg, rgba(255, 255, 255, 0.98), rgba(227, 230, 234, 0.95));
-    color: #111822;
-    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.3);
+    background: #ffffff;
+    color: #000000;
 }
 
 .dashboard-action.primary:hover {
     transform: translateY(-1px);
-    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35);
+    background: #e6e6e6;
 }
 
 .dashboard-action.ghost {
@@ -1121,10 +1115,10 @@
 }
 
 .dashboard-meta-block {
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
     padding: 0.85rem 0.95rem;
-    background: rgba(255, 255, 255, 0.04);
+    background: #000000;
 }
 
 .dashboard-meta-block p {
@@ -1233,10 +1227,7 @@
 
 /* Shared internal-module visuals: attendance, resources, matrix, uploads */
 .module-page {
-    background:
-        radial-gradient(1000px 460px at 12% -8%, rgba(255, 146, 94, 0.11), transparent 56%),
-        radial-gradient(980px 460px at 88% 0%, rgba(88, 175, 255, 0.1), transparent 58%),
-        linear-gradient(180deg, #060709 0%, #080b12 48%, #050507 100%);
+    background: #000000;
 }
 
 .module-content {
@@ -1293,10 +1284,9 @@
 }
 
 .module-panel {
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
-    background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015));
-    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.32);
+    background: #000000;
     padding: 1rem;
 }
 
@@ -1371,13 +1361,11 @@
 
 .module-stats-card {
     text-align: center;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 20px;
     padding: clamp(1.2rem, 4vw, 2.2rem);
     margin-bottom: 1.2rem;
-    background:
-        radial-gradient(700px 130px at 50% 0%, rgba(255, 255, 255, 0.07), transparent 70%),
-        linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+    background: #000000;
 }
 
 .module-stats-score {
@@ -1436,9 +1424,9 @@
     align-items: center;
     padding: 1rem;
     margin-bottom: 0.7rem;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.03);
+    background: #000000;
 }
 
 .module-item-card h3 {
@@ -1479,14 +1467,13 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     cursor: pointer;
-    color: #111822;
-    background: linear-gradient(130deg, rgba(255, 255, 255, 0.98), rgba(228, 231, 236, 0.95));
+    color: #000000;
+    background: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.35rem;
-    transition: transform 0.2s ease, box-shadow 0.25s ease;
-    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.27);
+    transition: transform 0.2s ease, background 0.25s ease;
 }
 
 .module-btn:hover {

@@ -122,6 +122,7 @@ export const AuthProvider = ({ children }) => {
         signOut,
         isTeacher: profile?.role === 'teacher',
         isStudent: profile?.role === 'student',
+        isAdmin: profile?.role === 'admin',
     }), [session, profile, profileError, loading, signUp, signIn, signOut]);
 
     return (

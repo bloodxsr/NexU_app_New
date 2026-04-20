@@ -50,6 +50,8 @@ const TeacherUpload = lazy(() => import('./pages/TeacherUpload'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Resources = lazy(() => import('./pages/Resources'));
 const MatrixProtocol = lazy(() => import('./pages/MatrixProtocol'));
+const TeacherAttendance = lazy(() => import('./pages/TeacherAttendance'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -95,7 +97,7 @@ function App() {
 function AppContent() {
   const { user, profile } = useAuth();
   const location = useLocation();
-  const isInternalPage = ['/dashboard', '/attendance', '/resources', '/teacher/upload', '/matrix'].includes(location.pathname);
+  const isInternalPage = ['/dashboard', '/attendance', '/resources', '/teacher/upload', '/matrix', '/teacher-attendance', '/admin'].includes(location.pathname);
 
   // Re-calculate nav items here to have access to auth context inside AuthProvider
   const currentNavItems = [
@@ -106,7 +108,9 @@ function AppContent() {
       textColor: '#fff',
       links: [
         { label: 'Dashboard', ariaLabel: 'Dashboard', href: '/dashboard' },
-        { label: 'Attendance', ariaLabel: 'Attendance', href: '/attendance' },
+        { label: profile?.role === 'teacher' ? 'Mark Attendance' : 'Attendance', ariaLabel: 'Attendance', href: '/attendance' },
+        ...(profile?.role === 'teacher' ? [{ label: 'My Attendance', ariaLabel: 'My Attendance', href: '/teacher-attendance' }] : []),
+        ...(profile?.role === 'admin' ? [{ label: 'Admin Portal', ariaLabel: 'Admin Portal', href: '/admin' }] : []),
         { label: profile?.role === 'teacher' ? 'Upload' : 'Resources', ariaLabel: 'Resources', href: profile?.role === 'teacher' ? '/teacher/upload' : '/resources' },
         { label: 'Matrix', ariaLabel: 'Matrix Protocol', href: '/matrix' },
       ]
@@ -144,7 +148,9 @@ function AppContent() {
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/teacher/upload" element={<TeacherUpload />} />
               <Route path="/attendance" element={<Attendance />} />
+              <Route path="/teacher-attendance" element={<TeacherAttendance />} />
               <Route path="/resources" element={<Resources />} />
+              <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/matrix" element={
                 <MatrixProvider>
                   <MatrixProtocol />

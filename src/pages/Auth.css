@@ -10,20 +10,17 @@
 .auth-shell {
     width: min(1120px, 96vw);
     border-radius: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #000000;
     display: grid;
     grid-template-columns: minmax(280px, 0.95fr) minmax(340px, 1fr);
     overflow: hidden;
-    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.42);
 }
 
 .auth-brand-panel {
     padding: clamp(1.4rem, 4vw, 2.6rem);
-    border-right: 1px solid rgba(255, 255, 255, 0.1);
-    background:
-        radial-gradient(500px 120px at 30% 0%, rgba(255, 255, 255, 0.14), transparent 70%),
-        linear-gradient(150deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    background: #000000;
 }
 
 .auth-brand-kicker {
@@ -57,9 +54,9 @@
 }
 
 .auth-brand-points div {
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.035);
+    background: #000000;
     padding: 0.65rem 0.75rem;
     font-size: 0.86rem;
     color: rgba(255, 255, 255, 0.88);
@@ -76,12 +73,10 @@
 
 .auth-card {
     width: min(460px, 100%);
-    background: rgba(255, 255, 255, 0.02);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #000000;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 18px;
     padding: clamp(1.2rem, 3vw, 2.1rem);
-    box-shadow: 0 20px 46px rgba(0, 0, 0, 0.38);
 }
 
 .auth-header {

@@ -71,6 +71,9 @@ export const authApi = {
     if (token !== undefined && token !== null && token !== '') {
       setSessionToken(token);
     }
+    if (data.session && data.user) {
+      data.session.user = data.user;
+    }
     return data;
   },
 
@@ -83,6 +86,9 @@ export const authApi = {
     const token = data?.session?.token;
     if (token !== undefined && token !== null && token !== '') {
       setSessionToken(token);
+    }
+    if (data.session && data.user) {
+      data.session.user = data.user;
     }
     return data;
   },
@@ -108,6 +114,33 @@ export const profileApi = {
     if (fieldOfStudy) qs.set('field', fieldOfStudy);
     const data = await apiFetch(`/api/profiles/students?${qs.toString()}`, { method: 'GET' });
     return data.data ?? [];
+  },
+
+  async listAll() {
+    const data = await apiFetch('/api/profiles', { method: 'GET' });
+    return data.data ?? [];
+  },
+
+  async updateMeta(userId, payload) {
+    await apiFetch(`/api/profiles/${encodeURIComponent(userId)}/meta`, { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  async linkRfid(userId, rfidUid) {
+    await apiFetch(`/api/profiles/${encodeURIComponent(userId)}/rfid`, { method: 'POST', body: JSON.stringify({ rfid_uid: rfidUid }) });
+  },
+};
+
+export const teacherAttendanceApi = {
+  async listForTeacher(teacherId) {
+    const data = await apiFetch(`/api/teacher_attendance/${encodeURIComponent(teacherId)}`, { method: 'GET' });
+    return data.data ?? [];
+  },
+
+  async updateAttendance(date, status) {
+    await apiFetch('/api/teacher_attendance/update', {
+      method: 'POST',
+      body: JSON.stringify({ date, status }),
+    });
   },
 };
 
@@ -145,7 +178,7 @@ export const resourceApi = {
     const fileName = typeof file?.name === 'string' ? file.name : 'resource.pdf';
     const qs = new URLSearchParams({ name: fileName });
     const headers = new Headers();
-    headers.set('Content-Type', file?.type || 'application/pdf');
+    headers.set('Content-Type', file?.type || 'application/octet-stream');
     headers.set('x-session-token', sessionToken);
 
     const res = await fetch(`/api/uploads/resources?${qs.toString()}`, {
@@ -260,4 +293,19 @@ export const channelApi = {
       body: JSON.stringify(payload),
     });
   },
+};
+
+export const notificationsApi = {
+  async list() {
+    const data = await apiFetch('/api/notifications', { method: 'GET' });
+    return data.data ?? [];
+  },
+
+  async create(title, body, file_url) {
+    const data = await apiFetch('/api/notifications', {
+      method: 'POST',
+      body: JSON.stringify({ title, body, file_url })
+    });
+    return data;
+  }
 };
