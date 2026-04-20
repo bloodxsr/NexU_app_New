@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../context/useAuth';
 import { Navigate } from 'react-router-dom';
 import './Page.css';
-import { resourceApi } from '../lib/localBase';
+import { resourceApi, profileApi } from '../lib/localBase';
 
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 
@@ -14,9 +14,33 @@ export default function TeacherUpload() {
     const [field, setField] = useState('AIML');
     const [semester, setSemester] = useState('1');
     const [section, setSection] = useState('A');
+    const [subject, setSubject] = useState('');
+    const [allowedSubjects, setAllowedSubjects] = useState([]);
     const [file, setFile] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [message, setMessage] = useState({ text: '', type: '' });
+
+
+    useEffect(() => {
+        // Fetch allowed subjects for this teacher (based on their access)
+        async function fetchSubjects() {
+            if (!user) return;
+            try {
+                const access = await profileApi.getMyTeacherAccess();
+                // Flatten all subjects from allowed_classes
+                const subjectsSet = new Set();
+                (access.allowed_classes || []).forEach(cls => {
+                    (cls.subjects || []).forEach(subj => subjectsSet.add(subj));
+                });
+                const subjectsArr = Array.from(subjectsSet);
+                setAllowedSubjects(subjectsArr);
+                if (subjectsArr.length > 0) setSubject(subjectsArr[0]);
+            } catch (err) {
+                setAllowedSubjects([]);
+            }
+        }
+        fetchSubjects();
+    }, [user]);
 
     if (authLoading) return <div className="page-container module-page"><div className="page-content module-content">Loading...</div></div>;
     if (!user) return <Navigate to="/login" />;
@@ -32,12 +56,18 @@ export default function TeacherUpload() {
             field_of_study: chosenField,
             semester,
             section,
+            subject,
         });
     };
 
     const handleUpload = async (e) => {
         e.preventDefault();
+
         if (!file) return setMessage({ text: 'Please select a file', type: 'error' });
+        if (!subject) return setMessage({ text: 'Please select a subject', type: 'error' });
+        if (allowedSubjects.length > 0 && !allowedSubjects.includes(subject)) {
+            return setMessage({ text: 'You do not have permission to upload for this subject.', type: 'error' });
+        }
         if (type === 'assignment' && !deadline) {
             return setMessage({ text: 'Please set assignment deadline', type: 'error' });
         }
@@ -105,11 +135,22 @@ export default function TeacherUpload() {
                         </div>
 
                         <div className="module-upload-row">
+
                             <div className="form-group">
                                 <label>Type</label>
                                 <select value={type} onChange={(e) => setType(e.target.value)}>
                                     <option value="note">Note (PDF)</option>
                                     <option value="assignment">Assignment</option>
+                                </select>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Subject</label>
+                                <select value={subject} onChange={e => setSubject(e.target.value)} required>
+                                    {allowedSubjects.length === 0 && <option value="">No subjects available</option>}
+                                    {allowedSubjects.map(subj => (
+                                        <option key={subj} value={subj}>{subj}</option>
+                                    ))}
                                 </select>
                             </div>
 

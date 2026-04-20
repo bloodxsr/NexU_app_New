@@ -35,8 +35,18 @@ export default function Resources() {
     const resourcesData = resourcesQuery.data;
     const resources = resourcesData ?? [];
     const resourcesError = resourcesQuery.error?.message || '';
-    const notes = resources.filter((res) => res.type === 'note');
-    const assignments = resources.filter((res) => res.type === 'assignment');
+    // Group by subject for notes and assignments
+    const groupBySubject = (arr) => {
+        const map = {};
+        arr.forEach((item) => {
+            const subj = item.subject || 'Other';
+            if (!map[subj]) map[subj] = [];
+            map[subj].push(item);
+        });
+        return map;
+    };
+    const notesBySubject = groupBySubject(resources.filter((res) => res.type === 'note'));
+    const assignmentsBySubject = groupBySubject(resources.filter((res) => res.type === 'assignment'));
     const deadlineMap = useMemo(() => {
         const map = new Map();
         (resourcesData || []).forEach((item) => {
@@ -91,7 +101,6 @@ export default function Resources() {
                 URL.revokeObjectURL(objectUrl);
                 return;
             }
-
             const link = document.createElement('a');
             link.href = url;
             link.download = safeName;
@@ -146,76 +155,62 @@ export default function Resources() {
                     <h1>Resource Feed</h1>
                 </div>
                 {resourcesQuery.isFetching && !resourcesQuery.isLoading && (
-                    <p className="module-refreshing">
-                        Refreshing...
-                    </p>
+                    <p className="module-refreshing">Refreshing...</p>
                 )}
                 <p className="module-subtext">
                     Materials for {profile.field_of_study} • Semester {profile.semester} • Section {profile.section}.
                 </p>
                 {resourcesError && (
-                    <div className="module-message error">
-                        {resourcesError}
-                    </div>
+                    <div className="module-message error">{resourcesError}</div>
                 )}
-
                 <div className="resources-list module-stack">
                     {resources.length === 0 ? <p>No resources available yet.</p> : null}
-
+                    {/* Notes by Subject */}
                     <section>
                         <h2 className="module-section-title">Notes</h2>
-                        {notes.length === 0 ? (
+                        {Object.keys(notesBySubject).length === 0 ? (
                             <p className="module-muted">No notes uploaded yet.</p>
                         ) : (
-                            notes.map((res) => (
-                                <div key={res.id} className="module-item-card">
-                                    <div>
-                                        <div className="module-chip note">
-                                            Note
+                            Object.entries(notesBySubject).map(([subject, notes]) => (
+                                <div key={subject}>
+                                    <h3 style={{marginTop: '1.5rem', marginBottom: '0.5rem'}}>{subject}</h3>
+                                    {notes.map((res) => (
+                                        <div key={res.id} className="module-item-card" style={{cursor: res.file_url && res.file_url.startsWith('data:application/pdf') ? 'pointer' : 'default'}}
+                                            onClick={() => res.file_url && res.file_url.startsWith('data:application/pdf') ? setViewingResource(res) : undefined}
+                                        >
+                                            <div>
+                                                <div className="module-chip note">Note</div>
+                                                <h3>{res.title}</h3>
+                                                <p className="module-muted-sm">Uploaded: {new Date(res.created_at).toLocaleDateString()}</p>
+                                            </div>
+                                            {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
+                                                <button className="module-btn" onClick={e => {e.stopPropagation(); setViewingResource(res);}}>
+                                                    View PDF
+                                                </button>
+                                            ) : (
+                                                <button className="module-btn" onClick={e => {e.stopPropagation(); handleDownload(res);}}>
+                                                    <GoDownload /> Download
+                                                </button>
+                                            )}
                                         </div>
-                                        <h3>{res.title}</h3>
-                                        <p className="module-muted-sm">
-                                            Uploaded: {new Date(res.created_at).toLocaleDateString()}
-                                        </p>
-                                    </div>
-                                    {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
-                                        <button className="module-btn" onClick={() => setViewingResource(res)}>
-                                            View PDF
-                                        </button>
-                                    ) : (
-                                        <button className="module-btn" onClick={() => handleDownload(res)}>
-                                            <GoDownload /> Download
-                                        </button>
-                                    )}
+                                    ))}
                                 </div>
                             ))
                         )}
                     </section>
-
+                    {/* Assignments by Subject */}
                     <section>
                         <h2 className="module-section-title">Assignments</h2>
-                        {assignments.length > 0 && (
+                        {Object.keys(assignmentsBySubject).length > 0 && (
                             <div className="module-panel module-calendar-wrap">
                                 <div className="module-calendar-head">
                                     <h3>Deadline Calendar</h3>
                                     <div className="module-calendar-nav">
-                                        <button
-                                            className="module-btn ghost"
-                                            onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}
-                                        >
-                                            Prev
-                                        </button>
-                                        <button
-                                            className="module-btn ghost"
-                                            onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}
-                                        >
-                                            Next
-                                        </button>
+                                        <button className="module-btn ghost" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}>Prev</button>
+                                        <button className="module-btn ghost" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}>Next</button>
                                     </div>
                                 </div>
-                                <p className="module-muted">
-                                    {calendarMonth.toLocaleString(undefined, { month: 'long', year: 'numeric' })}
-                                </p>
+                                <p className="module-muted">{calendarMonth.toLocaleString(undefined, { month: 'long', year: 'numeric' })}</p>
                                 <div className="module-calendar-grid">
                                     {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                                         <div key={d} className="module-calendar-day">{d}</div>
@@ -239,9 +234,7 @@ export default function Resources() {
                                                     ) : null}
                                                     {hoveredDate === cell.iso && (
                                                         <div className="module-calendar-tooltip">
-                                                            <div className="module-tooltip-title">
-                                                                Due on {cell.iso}
-                                                            </div>
+                                                            <div className="module-tooltip-title">Due on {cell.iso}</div>
                                                             {(deadlineResourcesMap.get(cell.iso) || []).map((resItem) => {
                                                                 const isPdf = resItem.file_url && resItem.file_url.startsWith('data:application/pdf');
                                                                 return (
@@ -263,36 +256,38 @@ export default function Resources() {
                                 </div>
                             </div>
                         )}
-                        {assignments.length === 0 ? (
+                        {Object.keys(assignmentsBySubject).length === 0 ? (
                             <p className="module-muted">No assignments uploaded yet.</p>
                         ) : (
-                            assignments.map((res) => {
-                                const today = toLocalDateKey(new Date());
-                                const isOverdue = !!res.deadline && res.deadline < today;
-                                return (
-                                    <div key={res.id} className="module-item-card">
-                                        <div>
-                                            <div className="module-chip assignment">
-                                                Assignment
+                            Object.entries(assignmentsBySubject).map(([subject, assignments]) => (
+                                <div key={subject}>
+                                    <h3 style={{marginTop: '1.5rem', marginBottom: '0.5rem'}}>{subject}</h3>
+                                    {assignments.map((res) => {
+                                        const today = toLocalDateKey(new Date());
+                                        const isOverdue = !!res.deadline && res.deadline < today;
+                                        return (
+                                            <div key={res.id} className="module-item-card" style={{cursor: res.file_url && res.file_url.startsWith('data:application/pdf') ? 'pointer' : 'default'}}
+                                                onClick={() => res.file_url && res.file_url.startsWith('data:application/pdf') ? setViewingResource(res) : undefined}
+                                            >
+                                                <div>
+                                                    <div className="module-chip assignment">Assignment</div>
+                                                    <h3>{res.title}</h3>
+                                                    <p className="module-muted-sm">Deadline: {res.deadline || 'Not set'} {isOverdue ? '• Overdue' : ''}</p>
+                                                </div>
+                                                {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
+                                                    <button className="module-btn" onClick={e => {e.stopPropagation(); setViewingResource(res);}}>
+                                                        View PDF
+                                                    </button>
+                                                ) : (
+                                                    <button className="module-btn" onClick={e => {e.stopPropagation(); handleDownload(res);}}>
+                                                        <GoDownload /> Download
+                                                    </button>
+                                                )}
                                             </div>
-                                            <h3>{res.title}</h3>
-                                            <p className="module-muted-sm">
-                                                Deadline: {res.deadline || 'Not set'} {isOverdue ? '• Overdue' : ''}
-                                            </p>
-                                        </div>
-
-                                        {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
-                                            <button className="module-btn" onClick={() => setViewingResource(res)}>
-                                                View PDF
-                                            </button>
-                                        ) : (
-                                            <button className="module-btn" onClick={() => handleDownload(res)}>
-                                                <GoDownload /> Download
-                                            </button>
-                                        )}
-                                    </div>
-                                );
-                            })
+                                        );
+                                    })}
+                                </div>
+                            ))
                         )}
                     </section>
                 </div>

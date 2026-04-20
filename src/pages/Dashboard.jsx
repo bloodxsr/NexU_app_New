@@ -33,22 +33,29 @@ export default function Dashboard() {
     const [viewingResource, setViewingResource] = useState(null);
     const [editMode, setEditMode] = useState(false);
     const [aboutMe, setAboutMe] = useState(profile?.about_me || '');
-    const [degrees, setDegrees] = useState(profile?.degrees || '');
-    const [resumeFile, setResumeFile] = useState(null);
+    const [profileMessage, setProfileMessage] = useState('');
+    const [savingProfile, setSavingProfile] = useState(false);
+    const [teacherAccess, setTeacherAccess] = useState(null);
+    const [teacherAccessLoading, setTeacherAccessLoading] = useState(false);
+    const [teacherAccessError, setTeacherAccessError] = useState('');
 
     const handleProfileSave = async () => {
-        let payload = {};
-        if (profile?.role === 'student') payload.about_me = aboutMe;
-        if (profile?.role === 'teacher') {
-            payload.degrees = degrees;
-            if (resumeFile) {
-                const url = await fileToDataUrl(resumeFile);
-                payload.resume_url = url;
-            }
+        if (!user || !profile) return;
+        if (profile.role !== 'student') return;
+        setSavingProfile(true);
+        setProfileMessage('');
+        try {
+            const payload = { about_me: aboutMe };
+
+            await profileApi.updateMeta(user.id, payload);
+            setProfileMessage('Profile updated successfully. Refreshing...');
+            setEditMode(false);
+            window.location.reload();
+        } catch (err) {
+            setProfileMessage(err?.message || 'Failed to update profile');
+        } finally {
+            setSavingProfile(false);
         }
-        await profileApi.updateMeta(user.id, payload);
-        // Refresh profile data
-        window.location.reload();
     };
 
     useEffect(() => {
@@ -59,13 +66,53 @@ export default function Dashboard() {
         }
     }, [user, loading, navigate]);
 
-    const fileToDataUrl = (fileBlob) =>
-        new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ''));
-            reader.onerror = () => reject(new Error('Failed to read file document'));
-            reader.readAsDataURL(fileBlob);
-        });
+    useEffect(() => {
+        let active = true;
+
+        const loadTeacherAccess = async () => {
+            if (!user || !isTeacher) {
+                if (active) {
+                    setTeacherAccess(null);
+                    setTeacherAccessError('');
+                    setTeacherAccessLoading(false);
+                }
+                return;
+            }
+
+            setTeacherAccessLoading(true);
+            setTeacherAccessError('');
+            try {
+                const data = await profileApi.getMyTeacherAccess();
+                if (!active) return;
+                setTeacherAccess(data);
+            } catch (err) {
+                if (!active) return;
+                setTeacherAccess(null);
+                setTeacherAccessError(err?.message || 'Failed to load access summary');
+            } finally {
+                if (active) {
+                    setTeacherAccessLoading(false);
+                }
+            }
+        };
+
+        loadTeacherAccess();
+
+        return () => {
+            active = false;
+        };
+    }, [user?.id, isTeacher]);
+
+    useEffect(() => {
+        setAboutMe(profile?.about_me || '');
+        setProfileMessage('');
+        setEditMode(false);
+    }, [profile?.id, profile?.about_me]);
+
+    const teacherAllowedClasses = teacherAccess?.allowed_classes || [];
+    const teacherHomeClasses = teacherAccess?.home_classes || [];
+    const teacherSubjectAccess = teacherAccess?.subject_access || [];
+    const accessPreview = teacherAllowedClasses.slice(0, 3);
 
     const handleCreateNotification = async (e) => {
         e.preventDefault();
@@ -185,6 +232,41 @@ export default function Dashboard() {
                             <p>Status</p>
                             <strong>Active</strong>
                         </div>
+                        {isTeacher && (
+                            <div className="dashboard-meta-block dashboard-access-block">
+                                <p>Access Summary</p>
+                                <strong>{teacherAllowedClasses.length} Assigned Classes</strong>
+
+                                {teacherAccessLoading && (
+                                    <div className="dashboard-access-note">Loading access rules...</div>
+                                )}
+                                {!teacherAccessLoading && teacherAccessError && (
+                                    <div className="dashboard-access-note error">{teacherAccessError}</div>
+                                )}
+                                {!teacherAccessLoading && !teacherAccessError && (
+                                    <>
+                                        <div className="dashboard-access-pills">
+                                            <span>{teacherHomeClasses.length} Home</span>
+                                            <span>{teacherSubjectAccess.length} Subject Mappings</span>
+                                        </div>
+                                        {accessPreview.length > 0 ? (
+                                            <div className="dashboard-access-list">
+                                                {accessPreview.map((item, idx) => (
+                                                    <div key={`${item.field_of_study}-${item.semester}-${item.section}-${idx}`}>
+                                                        {item.field_of_study} | Sem {item.semester} | Sec {item.section}
+                                                    </div>
+                                                ))}
+                                                {teacherAllowedClasses.length > accessPreview.length && (
+                                                    <div className="dashboard-access-more">+{teacherAllowedClasses.length - accessPreview.length} more</div>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <div className="dashboard-access-note">No class access assigned yet. Ask admin to assign your classes.</div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </section>
 
@@ -233,6 +315,56 @@ export default function Dashboard() {
                         />
                     )}
                 </div>
+
+                {profile?.role === 'student' && (
+                    <>
+                        <section className="dashboard-modules-head" style={{ marginTop: '3rem' }}>
+                            <p className="dashboard-kicker">Profile</p>
+                            <h2>About Me</h2>
+                        </section>
+
+                        <div style={{ marginTop: '1.2rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '1.2rem' }}>
+                            {!editMode && (
+                                <>
+                                    <p style={{ margin: 0, marginBottom: '0.8rem', color: 'rgba(255,255,255,0.86)', lineHeight: '1.6' }}>
+                                        {profile?.about_me || 'No About Me added yet.'}
+                                    </p>
+                                    <button type="button" className="module-btn" onClick={() => setEditMode(true)}>
+                                        Edit About Me
+                                    </button>
+                                </>
+                            )}
+
+                            {editMode && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                                    <label style={{ color: 'rgba(255,255,255,0.9)', fontSize: '0.9rem' }}>About Me</label>
+                                    <textarea
+                                        value={aboutMe}
+                                        onChange={(e) => setAboutMe(e.target.value)}
+                                        rows={4}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(0,0,0,0.5)', color: '#fff' }}
+                                        placeholder="Write a short profile bio"
+                                    />
+
+                                    {profileMessage && (
+                                        <div className={profileMessage.toLowerCase().includes('failed') ? 'module-message error' : 'module-message success'}>
+                                            {profileMessage}
+                                        </div>
+                                    )}
+
+                                    <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                                        <button type="button" className="module-btn" onClick={handleProfileSave} disabled={savingProfile}>
+                                            {savingProfile ? 'Saving...' : 'Save Profile'}
+                                        </button>
+                                        <button type="button" className="module-btn ghost" onClick={() => setEditMode(false)} disabled={savingProfile}>
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
 
                 <section className="dashboard-modules-head" style={{ marginTop: '4rem' }}>
                     <p className="dashboard-kicker">Important</p>

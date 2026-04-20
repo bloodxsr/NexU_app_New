@@ -6,41 +6,42 @@
 
 NEXU is a role-based college ERP web app built with React + Rust (Axum), now running on ScyllaDB (CQL).
 
+
 ## Highlights
 
-- ScyllaDB-backed backend with automatic keyspace/table bootstrap.
-- Role-aware app flows for student, teacher, and admin views.
-- Teacher attendance marking and student attendance retrieval.
-- Teacher RFID attendance module.
-- Attendance export to Excel and PDF with branch/semester/section and date-range filters.
-- Binary file upload flow for resources and notification attachments.
-- Matrix registration proxy endpoint for controlled account provisioning.
+- **Unified PDF Viewer:** Inline PDF viewing for resources and assignments, with seamless overlay experience.
+- **Subject-Based Organization:** Notes and assignments are grouped and filtered by subject (Physics, Chemistry, Maths, etc.) for clarity.
+- **Teacher Upload Constraints:** Teachers can only upload resources/assignments for subjects they are authorized for, enforced by backend and UI.
+- **ScyllaDB-backed backend** with automatic keyspace/table bootstrap.
+- **Role-aware app flows** for student, teacher, and admin views.
+- **Teacher attendance marking** and student attendance retrieval.
+- **Teacher RFID attendance module.**
+- **Attendance export** to Excel and PDF with branch/semester/section and date-range filters.
+- **Binary file upload** flow for resources and notification attachments.
+- **Matrix protocol integration** for secure, decentralized communication.
+
 
 ## Tech Stack
 
-- Frontend: React 19, Vite, React Router, TanStack Query.
-- Backend: Rust, Axum, Tokio.
-- Database: ScyllaDB using CQL via the scylla Rust driver.
-- Documents/Exports: xlsx, jspdf, jspdf-autotable.
+- **Frontend:** React 19, Vite, React Router, TanStack Query, GSAP, modern CSS modules.
+- **Backend:** Rust, Axum, Tokio async runtime.
+- **Database:** ScyllaDB (CQL, distributed, high-performance), with legacy SQLite for local dev.
+- **Realtime Messaging:** Matrix protocol (decentralized, E2E encrypted, official channels).
+- **PDF & Document Handling:** jsPDF, jspdf-autotable, native browser PDF rendering.
+- **Other:** Docker Compose (multi-node dev), Android Studio (planned mobile expansion).
 
-## Current Feature Coverage
 
-Fully wired in the current backend:
+## Core Features
 
-- Auth: signup, signin, session, signout.
-- Profiles: list students, list all profiles (admin), profile fetch, RFID link, metadata update.
-- Attendance: student attendance upsert + fetch.
-- Teacher attendance: RFID log + manual update + list.
-- Resources: list, create, and file upload endpoint.
-- Notifications: list/create with optional uploaded attachment URL.
-- Matrix registration proxy endpoint.
-
-Currently placeholder/stub handlers in this backend snapshot:
-
-- Submissions.
-- Assignments.
-- Schedule.
-- Channels/messages.
+- **Authentication:** Signup, signin, session, signout, role-based access.
+- **Profiles:** Student/teacher/admin profiles, RFID linking, metadata update.
+- **Attendance:** Student attendance upsert/fetch, teacher RFID/manual marking, PDF/Excel export.
+- **Assignments:** Upload, deadline calendar, subject grouping, teacher upload constraints, PDF viewing.
+- **Notes/Resources:** Upload, subject grouping, inline PDF viewer, teacher upload constraints.
+- **Notifications:** List/create with optional file attachment.
+- **Matrix Messaging:** Secure, decentralized, E2E encrypted communication for official channels.
+- **Admin Portal:** Manage teacher access, assign home classes, subject permissions.
+- **Mobile Ready:** Responsive UI, Android Studio support for future native app.
 
 ## Quick Start (Windows)
 
@@ -136,12 +137,13 @@ The data folder is still used for local file storage and static serving:
 
 You may still see legacy SQLite files such as data/nexu.db or backend/data/nexu.db from older project versions. They are not used by the current Scylla runtime path.
 
+
 ## Project Layout
 
-- src: frontend app
-- backend/src/main.rs: routes, auth/session logic, Scylla migration/bootstrap
-- docker-compose.yml: Scylla 3-node setup + app service
-- start.bat: one-click local startup workflow
+- `src/`: Frontend React app
+- `backend/src/main.rs`: Rust backend (Axum), routes, session logic, Scylla migration/bootstrap
+- `docker-compose.yml`: Scylla 3-node setup + app service
+- `start.bat`: One-click local startup workflow
 
 ## Troubleshooting
 

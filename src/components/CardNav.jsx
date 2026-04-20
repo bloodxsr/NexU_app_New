@@ -12,6 +12,7 @@ const CardNav = ({
     menuColor,
     buttonBgColor,
     buttonTextColor,
+    variant = 'dark',
     isInternalPage
 }) => {
     const { user, profile, signOut } = useAuth();
@@ -157,7 +158,11 @@ const CardNav = ({
 
     return (
         <div className={`card-nav-container ${className}`}>
-            <nav ref={navRef} className={`card-nav ${isExpanded ? 'open' : ''}`} style={{ backgroundColor: baseColor }}>
+            <nav
+                ref={navRef}
+                className={`card-nav ${variant === 'white' ? 'card-nav--white' : (variant === 'solid' ? 'card-nav--solid' : 'card-nav--dark')} ${isExpanded ? 'open' : ''}`}
+                style={{ backgroundColor: baseColor }}
+            >
                 <div className="card-nav-top">
                     <div
                         className={`hamburger-menu ${isHamburgerOpen ? 'open' : ''}`}

@@ -996,10 +996,13 @@
 
 /* Dashboard visual system matching homepage vibe */
 .dashboard-page {
-    background:
-        radial-gradient(1100px 540px at 8% -10%, rgba(255, 146, 94, 0.13), transparent 55%),
-        radial-gradient(1000px 520px at 90% 0%, rgba(83, 171, 255, 0.13), transparent 58%),
-        linear-gradient(180deg, #050507 0%, #070b11 52%, #050507 100%);
+    background-color: #04070d;
+    background-image:
+        radial-gradient(960px 520px at 14% 100%, rgba(18, 38, 76, 0.34), transparent 64%),
+        radial-gradient(900px 500px at 86% -16%, rgba(138, 162, 201, 0.08), transparent 62%),
+        radial-gradient(circle, rgba(132, 157, 198, 0.2) 1.1px, transparent 1.25px);
+    background-size: auto, auto, 18px 18px;
+    background-position: center, center, 0 0;
 }
 
 .dashboard-content {
@@ -1139,6 +1142,49 @@
     color: rgba(255, 255, 255, 0.96);
 }
 
+.dashboard-access-block {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.dashboard-access-pills {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.dashboard-access-pills span {
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    padding: 0.2rem 0.45rem;
+    color: rgba(255, 255, 255, 0.86);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.dashboard-access-list {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.74rem;
+    color: rgba(255, 255, 255, 0.84);
+}
+
+.dashboard-access-more {
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.dashboard-access-note {
+    font-size: 0.76rem;
+    color: rgba(255, 255, 255, 0.7);
+    line-height: 1.45;
+}
+
+.dashboard-access-note.error {
+    color: #ffb3b3;
+}
+
 .dashboard-modules-head {
     margin-bottom: 1rem;
 }
@@ -1252,6 +1298,51 @@
     margin: 0 0 1.35rem 0;
     color: rgba(255, 255, 255, 0.78);
     line-height: 1.5;
+}
+
+.attendance-mode-toggle {
+    display: inline-flex;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 0.2rem;
+}
+
+.attendance-mode-btn {
+    border: none;
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.82);
+    padding: 0.58rem 0.9rem;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.attendance-mode-btn + .attendance-mode-btn {
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.attendance-mode-btn.active {
+    background: rgba(255, 170, 0, 0.2);
+    color: #fff;
+}
+
+.attendance-homeroom-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.32rem 0.62rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 170, 0, 0.52);
+    background: rgba(255, 170, 0, 0.15);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: rgba(255, 242, 221, 0.95);
+    font-weight: 700;
 }
 
 .module-refreshing {

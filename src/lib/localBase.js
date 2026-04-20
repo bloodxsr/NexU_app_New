@@ -128,6 +128,44 @@ export const profileApi = {
   async linkRfid(userId, rfidUid) {
     await apiFetch(`/api/profiles/${encodeURIComponent(userId)}/rfid`, { method: 'POST', body: JSON.stringify({ rfid_uid: rfidUid }) });
   },
+
+  async getMyTeacherAccess() {
+    const data = await apiFetch('/api/profiles/teacher/access', { method: 'GET' });
+    return data.data ?? { teacher_id: null, subject_access: [], home_classes: [], allowed_classes: [] };
+  },
+
+  async getTeacherAccessForAdmin(teacherId) {
+    const data = await apiFetch(`/api/admin/teacher-access/${encodeURIComponent(teacherId)}`, { method: 'GET' });
+    return data.data ?? { teacher_id: teacherId, subject_access: [], home_classes: [], allowed_classes: [] };
+  },
+
+  async addTeacherSubjectAccess(teacherId, payload) {
+    await apiFetch(`/api/admin/teacher-access/${encodeURIComponent(teacherId)}/subject`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async removeTeacherSubjectAccess(teacherId, payload) {
+    await apiFetch(`/api/admin/teacher-access/${encodeURIComponent(teacherId)}/subject/remove`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async assignHomeClass(teacherId, payload) {
+    await apiFetch(`/api/admin/teacher-access/${encodeURIComponent(teacherId)}/home`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async removeHomeClass(teacherId, payload) {
+    await apiFetch(`/api/admin/teacher-access/${encodeURIComponent(teacherId)}/home/remove`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const teacherAttendanceApi = {

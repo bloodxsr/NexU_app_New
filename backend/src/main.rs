@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     net::SocketAddr,
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -113,11 +113,29 @@ async fn main() {
         .route("/profiles/students", get(list_students))
         .route("/profiles", get(list_all_profiles))
         .route("/profiles/:id", get(profile_by_id))
+        .route("/profiles/teacher/access", get(teacher_my_access))
         .route(
             "/attendance/student/:student_id",
             get(attendance_for_student),
         )
         .route("/attendance/upsert", post(attendance_upsert))
+        .route("/admin/teacher-access/:teacher_id", get(admin_get_teacher_access))
+        .route(
+            "/admin/teacher-access/:teacher_id/subject",
+            post(admin_add_teacher_subject_access),
+        )
+        .route(
+            "/admin/teacher-access/:teacher_id/subject/remove",
+            post(admin_remove_teacher_subject_access),
+        )
+        .route(
+            "/admin/teacher-access/:teacher_id/home",
+            post(admin_assign_home_teacher_class),
+        )
+        .route(
+            "/admin/teacher-access/:teacher_id/home/remove",
+            post(admin_remove_home_teacher_class),
+        )
         .route("/resources", get(list_resources).post(create_resource))
         .route("/uploads/resources", put(upload_resource_pdf))
         .route("/submissions", post(create_submission))
@@ -188,6 +206,9 @@ async fn migrate(session: &Arc<Session>) {
         "CREATE TABLE IF NOT EXISTS attendance (student_id text, subject text, date text, id text, status text, marked_by text, created_at text, updated_at text, PRIMARY KEY (student_id, subject, date)) WITH CLUSTERING ORDER BY (subject ASC, date DESC)",
         "CREATE TABLE IF NOT EXISTS profiles_by_role (role text, email text, id text, field_of_study text, semester text, section text, username text, created_at text, updated_at text, PRIMARY KEY (role, email)) WITH CLUSTERING ORDER BY (email ASC)",
         "CREATE TABLE IF NOT EXISTS profiles_by_rfid (rfid_uid text PRIMARY KEY, id text, role text)",
+        "CREATE TABLE IF NOT EXISTS teacher_subject_access (teacher_id text, field_of_study text, semester text, section text, subject text, updated_by text, updated_at text, PRIMARY KEY (teacher_id, field_of_study, semester, section, subject))",
+        "CREATE TABLE IF NOT EXISTS class_home_teacher (field_of_study text, semester text, section text, teacher_id text, updated_by text, updated_at text, PRIMARY KEY ((field_of_study, semester, section)))",
+        "CREATE TABLE IF NOT EXISTS home_classes_by_teacher (teacher_id text, field_of_study text, semester text, section text, updated_by text, updated_at text, PRIMARY KEY (teacher_id, field_of_study, semester, section))",
         "CREATE TABLE IF NOT EXISTS notifications (partition text, created_at text, id text, title text, body text, file_url text, author_id text, author_name text, PRIMARY KEY (partition, created_at)) WITH CLUSTERING ORDER BY (created_at DESC)"
     ];
 
@@ -223,6 +244,59 @@ fn valid_branches() -> HashSet<&'static str> { HashSet::from(["AIML", "IIOT", "C
 fn valid_semesters() -> HashSet<&'static str> { HashSet::from(["1", "2", "3", "4", "5", "6", "7", "8"]) }
 fn valid_sections() -> HashSet<&'static str> { HashSet::from(["A", "B", "C"]) }
 fn valid_subjects() -> HashSet<&'static str> { HashSet::from(["Physics", "Chemistry", "Maths"]) }
+
+fn normalize_branch(value: &str) -> String {
+    value.trim().to_uppercase()
+}
+
+fn normalize_semester(value: &str) -> String {
+    value.trim().to_string()
+}
+
+fn normalize_section(value: &str) -> String {
+    value.trim().to_uppercase()
+}
+
+fn canonical_subject(value: &str) -> Option<String> {
+    match value.trim().to_lowercase().as_str() {
+        "physics" => Some("Physics".to_string()),
+        "chemistry" => Some("Chemistry".to_string()),
+        "maths" => Some("Maths".to_string()),
+        _ => None,
+    }
+}
+
+fn normalize_class_triplet(field: &str, semester: &str, section: &str) -> Option<(String, String, String)> {
+    let field_of_study = normalize_branch(field);
+    let semester_val = normalize_semester(semester);
+    let section_val = normalize_section(section);
+    if !valid_branches().contains(field_of_study.as_str())
+        || !valid_semesters().contains(semester_val.as_str())
+        || !valid_sections().contains(section_val.as_str())
+    {
+        return None;
+    }
+    Some((field_of_study, semester_val, section_val))
+}
+
+fn class_key(field_of_study: &str, semester: &str, section: &str) -> String {
+    format!(
+        "{}|{}|{}",
+        normalize_branch(field_of_study),
+        normalize_semester(semester),
+        normalize_section(section)
+    )
+}
+
+fn class_subject_key(field_of_study: &str, semester: &str, section: &str, subject: &str) -> String {
+    format!(
+        "{}|{}|{}|{}",
+        normalize_branch(field_of_study),
+        normalize_semester(semester),
+        normalize_section(section),
+        subject.trim()
+    )
+}
 
 fn token_hash(token: &str) -> String {
     let mut hasher = Sha256::new();
@@ -296,6 +370,192 @@ async fn get_profile(state: &AppState, user_id: &str) -> Option<Profile> {
     let row = rows.into_iter().next()?;
     let (id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details) = row.into_typed::<(String, String, Option<String>, String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>)>().ok()?;
     Some(Profile { id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details })
+}
+
+async fn get_student_class_context(
+    state: &AppState,
+    student_id: &str,
+) -> Option<(String, String, String)> {
+    let res = state
+        .db
+        .query_unpaged(
+            "SELECT role, field_of_study, semester, section FROM profiles WHERE id=?",
+            (student_id,),
+        )
+        .await
+        .ok()?;
+    let rows = res.rows.unwrap_or_default();
+    let row = rows.into_iter().next()?;
+    let (role, field_of_study, semester, section) =
+        row.into_typed::<(String, Option<String>, Option<String>, Option<String>)>()
+            .ok()?;
+    if role != "student" {
+        return None;
+    }
+    let field = field_of_study?;
+    let sem = semester?;
+    let sec = section?;
+    normalize_class_triplet(&field, &sem, &sec)
+}
+
+async fn fetch_teacher_subject_access(
+    state: &AppState,
+    teacher_id: &str,
+) -> Result<Vec<(String, String, String, String)>, String> {
+    let res = state
+        .db
+        .query_unpaged(
+            "SELECT field_of_study, semester, section, subject FROM teacher_subject_access WHERE teacher_id=?",
+            (teacher_id,),
+        )
+        .await
+        .map_err(|e| format!("{}", e))?;
+
+    let mut rows_data = Vec::new();
+    if let Some(rows) = res.rows {
+        for row in rows {
+            if let Ok((field_of_study, semester, section, subject)) =
+                row.into_typed::<(String, String, String, String)>()
+            {
+                if let Some((fos, sem, sec)) =
+                    normalize_class_triplet(&field_of_study, &semester, &section)
+                {
+                    let canonical = canonical_subject(&subject).unwrap_or(subject);
+                    rows_data.push((fos, sem, sec, canonical));
+                }
+            }
+        }
+    }
+    Ok(rows_data)
+}
+
+async fn fetch_teacher_home_classes(
+    state: &AppState,
+    teacher_id: &str,
+) -> Result<Vec<(String, String, String)>, String> {
+    let res = state
+        .db
+        .query_unpaged(
+            "SELECT field_of_study, semester, section FROM home_classes_by_teacher WHERE teacher_id=?",
+            (teacher_id,),
+        )
+        .await
+        .map_err(|e| format!("{}", e))?;
+
+    let mut rows_data = Vec::new();
+    if let Some(rows) = res.rows {
+        for row in rows {
+            if let Ok((field_of_study, semester, section)) =
+                row.into_typed::<(String, String, String)>()
+            {
+                if let Some((fos, sem, sec)) =
+                    normalize_class_triplet(&field_of_study, &semester, &section)
+                {
+                    rows_data.push((fos, sem, sec));
+                }
+            }
+        }
+    }
+    Ok(rows_data)
+}
+
+fn build_teacher_access_summary(
+    subject_access: &[(String, String, String, String)],
+    home_classes: &[(String, String, String)],
+) -> (HashSet<String>, HashSet<String>, HashSet<String>, Vec<Value>) {
+    let mut class_keys = HashSet::new();
+    let mut class_subject_keys = HashSet::new();
+    let mut home_class_keys = HashSet::new();
+    let mut class_map: BTreeMap<String, (String, String, String, HashSet<String>, bool)> = BTreeMap::new();
+
+    for (field_of_study, semester, section, subject) in subject_access {
+        let key = class_key(field_of_study, semester, section);
+        class_keys.insert(key.clone());
+        class_subject_keys.insert(class_subject_key(field_of_study, semester, section, subject));
+
+        let entry = class_map.entry(key).or_insert_with(|| {
+            (
+                field_of_study.clone(),
+                semester.clone(),
+                section.clone(),
+                HashSet::new(),
+                false,
+            )
+        });
+        entry.3.insert(subject.clone());
+    }
+
+    for (field_of_study, semester, section) in home_classes {
+        let key = class_key(field_of_study, semester, section);
+        class_keys.insert(key.clone());
+        home_class_keys.insert(key.clone());
+
+        let entry = class_map.entry(key).or_insert_with(|| {
+            (
+                field_of_study.clone(),
+                semester.clone(),
+                section.clone(),
+                HashSet::new(),
+                true,
+            )
+        });
+        entry.4 = true;
+    }
+
+    let mut allowed_classes = Vec::new();
+    for (_k, (field_of_study, semester, section, subjects, is_home_teacher)) in class_map {
+        let mut sorted_subjects: Vec<String> = subjects.into_iter().collect();
+        sorted_subjects.sort();
+        allowed_classes.push(json!({
+            "field_of_study": field_of_study,
+            "semester": semester,
+            "section": section,
+            "subjects": sorted_subjects,
+            "is_home_teacher": is_home_teacher,
+        }));
+    }
+
+    (class_keys, class_subject_keys, home_class_keys, allowed_classes)
+}
+
+async fn build_teacher_access_payload(state: &AppState, teacher_id: &str) -> Result<Value, String> {
+    let mut subject_access = fetch_teacher_subject_access(state, teacher_id).await?;
+    let mut home_classes = fetch_teacher_home_classes(state, teacher_id).await?;
+    subject_access.sort();
+    home_classes.sort();
+
+    let (_class_keys, _class_subject_keys, _home_class_keys, allowed_classes) =
+        build_teacher_access_summary(&subject_access, &home_classes);
+
+    let subject_access_json: Vec<Value> = subject_access
+        .into_iter()
+        .map(|(field_of_study, semester, section, subject)| {
+            json!({
+                "field_of_study": field_of_study,
+                "semester": semester,
+                "section": section,
+                "subject": subject,
+            })
+        })
+        .collect();
+
+    let home_classes_json: Vec<Value> = home_classes
+        .into_iter()
+        .map(|(field_of_study, semester, section)| {
+            json!({
+                "field_of_study": field_of_study,
+                "semester": semester,
+                "section": section,
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "teacher_id": teacher_id,
+        "subject_access": subject_access_json,
+        "home_classes": home_classes_json,
+        "allowed_classes": allowed_classes,
+    }))
 }
 
 async fn check_user_exists(state: &AppState, email: &str, username: &str) -> Result<bool, ()> {
@@ -461,11 +721,30 @@ async fn auth_signout(State(state): State<AppState>, headers: HeaderMap) -> impl
 async fn list_students(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(_q): Query<HashMap<String, String>>,
+    Query(q): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let Some(u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
     let Some(p) = get_profile(&state, &u.id).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
     if p.role != "teacher" { return err(StatusCode::FORBIDDEN, "Only teachers can view all students"); }
+
+    let requested_field = q.get("field").cloned().unwrap_or_else(|| "ALL".to_string());
+    let field_filter = normalize_branch(&requested_field);
+    let should_filter_by_field = !requested_field.trim().eq_ignore_ascii_case("ALL") && !field_filter.is_empty();
+
+    let subject_access = match fetch_teacher_subject_access(&state, &u.id).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    let home_classes = match fetch_teacher_home_classes(&state, &u.id).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    let (allowed_class_keys, _allowed_class_subject_keys, _home_class_keys, _allowed_classes) =
+        build_teacher_access_summary(&subject_access, &home_classes);
+
+    if allowed_class_keys.is_empty() {
+        return ok(json!({"data": []}));
+    }
     
     let res = match state.db.query_unpaged("SELECT id, email, username, role, field_of_study, semester, section, created_at, updated_at FROM profiles_by_role WHERE role='student'", ()).await {
         Ok(r) => r,
@@ -476,6 +755,25 @@ async fn list_students(
     if let Some(rows) = res.rows {
         for row in rows {
             if let Ok((id, email, username, role, field_of_study, semester, section, created_at, updated_at)) = row.into_typed::<(String, String, Option<String>, String, Option<String>, Option<String>, Option<String>, String, String)>() {
+                let Some(field_of_study_val) = field_of_study.clone() else { continue; };
+                let Some(semester_val) = semester.clone() else { continue; };
+                let Some(section_val) = section.clone() else { continue; };
+
+                let Some((norm_field, norm_sem, norm_sec)) =
+                    normalize_class_triplet(&field_of_study_val, &semester_val, &section_val)
+                else {
+                    continue;
+                };
+
+                if should_filter_by_field && norm_field != field_filter {
+                    continue;
+                }
+
+                let student_class_key = class_key(&norm_field, &norm_sem, &norm_sec);
+                if !allowed_class_keys.contains(&student_class_key) {
+                    continue;
+                }
+
                 data.push(json!({ "id": id, "email": email, "username": username, "role": role, "field_of_study": field_of_study, "semester": semester, "section": section, "created_at": created_at, "updated_at": updated_at }));
             }
         }
@@ -531,11 +829,38 @@ async fn profile_update_meta(
     let Some(u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
     let Some(reqp) = get_profile(&state, &u.id).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
     if reqp.role != "admin" && u.id != id { return err(StatusCode::FORBIDDEN, "Access denied"); }
+
+    if reqp.role != "admin" {
+        let admin_only_keys = [
+            "role",
+            "field_of_study",
+            "semester",
+            "section",
+            "rfid_uid",
+            "teacher_subject_access",
+            "home_classes",
+            "class_permissions",
+            "attendance_permissions",
+        ];
+        if admin_only_keys.iter().any(|key| body.get(*key).is_some()) {
+            return err(
+                StatusCode::FORBIDDEN,
+                "Only admins can update access-control fields",
+            );
+        }
+    }
     
     let about_me = body.get("about_me").and_then(|v| v.as_str());
     let degrees = body.get("degrees").and_then(|v| v.as_str());
     let resume_url = body.get("resume_url").and_then(|v| v.as_str());
     let payout_details = body.get("payout_details").and_then(|v| v.as_str());
+
+    if reqp.role == "teacher" && (about_me.is_some() || degrees.is_some() || resume_url.is_some() || payout_details.is_some()) {
+        return err(
+            StatusCode::FORBIDDEN,
+            "Teachers cannot edit credential or profile metadata fields",
+        );
+    }
 
     if let Some(am) = about_me { let _ = state.db.query_unpaged("UPDATE profiles SET about_me=? WHERE id=?", (&am.to_string(), &id)).await; }
     if let Some(deg) = degrees { let _ = state.db.query_unpaged("UPDATE profiles SET degrees=? WHERE id=?", (&deg.to_string(), &id)).await; }
@@ -610,6 +935,371 @@ async fn list_all_profiles(
     ok(json!({"data": data}))
 }
 
+async fn teacher_my_access(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let Some(u) = session_user(&state, &headers).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let Some(reqp) = get_profile(&state, &u.id).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    if reqp.role != "teacher" {
+        return err(StatusCode::FORBIDDEN, "Only teachers can access this endpoint");
+    }
+
+    match build_teacher_access_payload(&state, &u.id).await {
+        Ok(data) => ok(json!({"data": data})),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+async fn admin_get_teacher_access(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(teacher_id): Path<String>,
+) -> impl IntoResponse {
+    let Some(u) = session_user(&state, &headers).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let Some(reqp) = get_profile(&state, &u.id).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    if reqp.role != "admin" {
+        return err(StatusCode::FORBIDDEN, "Only admins can manage teacher access");
+    }
+
+    let Some(target_profile) = get_profile(&state, &teacher_id).await else {
+        return err(StatusCode::NOT_FOUND, "Teacher profile not found");
+    };
+    if target_profile.role != "teacher" {
+        return err(StatusCode::BAD_REQUEST, "Target user is not a teacher");
+    }
+
+    match build_teacher_access_payload(&state, &teacher_id).await {
+        Ok(data) => ok(json!({"data": data})),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+async fn admin_add_teacher_subject_access(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(teacher_id): Path<String>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let Some(u) = session_user(&state, &headers).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let Some(reqp) = get_profile(&state, &u.id).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    if reqp.role != "admin" {
+        return err(StatusCode::FORBIDDEN, "Only admins can manage teacher access");
+    }
+
+    let Some(target_profile) = get_profile(&state, &teacher_id).await else {
+        return err(StatusCode::NOT_FOUND, "Teacher profile not found");
+    };
+    if target_profile.role != "teacher" {
+        return err(StatusCode::BAD_REQUEST, "Target user is not a teacher");
+    }
+
+    let field_input = body
+        .get("field_of_study")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let semester_input = body.get("semester").and_then(|v| v.as_str()).unwrap_or("");
+    let section_input = body.get("section").and_then(|v| v.as_str()).unwrap_or("");
+    let subject_input = body.get("subject").and_then(|v| v.as_str()).unwrap_or("");
+
+    let Some((field_of_study, semester, section)) =
+        normalize_class_triplet(field_input, semester_input, section_input)
+    else {
+        return err(StatusCode::BAD_REQUEST, "Invalid class selector");
+    };
+    let Some(subject) = canonical_subject(subject_input) else {
+        return err(StatusCode::BAD_REQUEST, "Invalid subject");
+    };
+
+    let updated_at = now_iso();
+    if let Err(e) = state
+        .db
+        .query_unpaged(
+            "INSERT INTO teacher_subject_access (teacher_id, field_of_study, semester, section, subject, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                &teacher_id,
+                &field_of_study,
+                &semester,
+                &section,
+                &subject,
+                &u.id,
+                &updated_at,
+            ),
+        )
+        .await
+    {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+    }
+
+    ok(json!({"ok": true}))
+}
+
+async fn admin_remove_teacher_subject_access(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(teacher_id): Path<String>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let Some(u) = session_user(&state, &headers).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let Some(reqp) = get_profile(&state, &u.id).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    if reqp.role != "admin" {
+        return err(StatusCode::FORBIDDEN, "Only admins can manage teacher access");
+    }
+
+    let Some(target_profile) = get_profile(&state, &teacher_id).await else {
+        return err(StatusCode::NOT_FOUND, "Teacher profile not found");
+    };
+    if target_profile.role != "teacher" {
+        return err(StatusCode::BAD_REQUEST, "Target user is not a teacher");
+    }
+
+    let field_input = body
+        .get("field_of_study")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let semester_input = body.get("semester").and_then(|v| v.as_str()).unwrap_or("");
+    let section_input = body.get("section").and_then(|v| v.as_str()).unwrap_or("");
+    let subject_input = body.get("subject").and_then(|v| v.as_str()).unwrap_or("");
+
+    let Some((field_of_study, semester, section)) =
+        normalize_class_triplet(field_input, semester_input, section_input)
+    else {
+        return err(StatusCode::BAD_REQUEST, "Invalid class selector");
+    };
+    let Some(subject) = canonical_subject(subject_input) else {
+        return err(StatusCode::BAD_REQUEST, "Invalid subject");
+    };
+
+    if let Err(e) = state
+        .db
+        .query_unpaged(
+            "DELETE FROM teacher_subject_access WHERE teacher_id=? AND field_of_study=? AND semester=? AND section=? AND subject=?",
+            (&teacher_id, &field_of_study, &semester, &section, &subject),
+        )
+        .await
+    {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+    }
+
+    ok(json!({"ok": true}))
+}
+
+async fn admin_assign_home_teacher_class(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(teacher_id): Path<String>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let Some(u) = session_user(&state, &headers).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let Some(reqp) = get_profile(&state, &u.id).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    if reqp.role != "admin" {
+        return err(StatusCode::FORBIDDEN, "Only admins can manage teacher access");
+    }
+
+    let Some(target_profile) = get_profile(&state, &teacher_id).await else {
+        return err(StatusCode::NOT_FOUND, "Teacher profile not found");
+    };
+    if target_profile.role != "teacher" {
+        return err(StatusCode::BAD_REQUEST, "Target user is not a teacher");
+    }
+
+    let field_input = body
+        .get("field_of_study")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let semester_input = body.get("semester").and_then(|v| v.as_str()).unwrap_or("");
+    let section_input = body.get("section").and_then(|v| v.as_str()).unwrap_or("");
+
+    let Some((field_of_study, semester, section)) =
+        normalize_class_triplet(field_input, semester_input, section_input)
+    else {
+        return err(StatusCode::BAD_REQUEST, "Invalid class selector");
+    };
+
+    let existing = match state
+        .db
+        .query_unpaged(
+            "SELECT teacher_id FROM class_home_teacher WHERE field_of_study=? AND semester=? AND section=?",
+            (&field_of_study, &semester, &section),
+        )
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
+    };
+
+    let mut previous_teacher_id: Option<String> = None;
+    if let Some(rows) = existing.rows {
+        if let Some(row) = rows.into_iter().next() {
+            if let Ok((tid,)) = row.into_typed::<(String,)>() {
+                previous_teacher_id = Some(tid);
+            }
+        }
+    }
+
+    let updated_at = now_iso();
+    if let Err(e) = state
+        .db
+        .query_unpaged(
+            "INSERT INTO class_home_teacher (field_of_study, semester, section, teacher_id, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                &field_of_study,
+                &semester,
+                &section,
+                &teacher_id,
+                &u.id,
+                &updated_at,
+            ),
+        )
+        .await
+    {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+    }
+
+    if let Err(e) = state
+        .db
+        .query_unpaged(
+            "INSERT INTO home_classes_by_teacher (teacher_id, field_of_study, semester, section, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                &teacher_id,
+                &field_of_study,
+                &semester,
+                &section,
+                &u.id,
+                &updated_at,
+            ),
+        )
+        .await
+    {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+    }
+
+    if let Some(previous) = previous_teacher_id {
+        if previous != teacher_id {
+            let _ = state
+                .db
+                .query_unpaged(
+                    "DELETE FROM home_classes_by_teacher WHERE teacher_id=? AND field_of_study=? AND semester=? AND section=?",
+                    (&previous, &field_of_study, &semester, &section),
+                )
+                .await;
+        }
+    }
+
+    ok(json!({"ok": true}))
+}
+
+async fn admin_remove_home_teacher_class(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(teacher_id): Path<String>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let Some(u) = session_user(&state, &headers).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    let Some(reqp) = get_profile(&state, &u.id).await else {
+        return err(StatusCode::UNAUTHORIZED, "Unauthorized");
+    };
+    if reqp.role != "admin" {
+        return err(StatusCode::FORBIDDEN, "Only admins can manage teacher access");
+    }
+
+    let Some(target_profile) = get_profile(&state, &teacher_id).await else {
+        return err(StatusCode::NOT_FOUND, "Teacher profile not found");
+    };
+    if target_profile.role != "teacher" {
+        return err(StatusCode::BAD_REQUEST, "Target user is not a teacher");
+    }
+
+    let field_input = body
+        .get("field_of_study")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let semester_input = body.get("semester").and_then(|v| v.as_str()).unwrap_or("");
+    let section_input = body.get("section").and_then(|v| v.as_str()).unwrap_or("");
+
+    let Some((field_of_study, semester, section)) =
+        normalize_class_triplet(field_input, semester_input, section_input)
+    else {
+        return err(StatusCode::BAD_REQUEST, "Invalid class selector");
+    };
+
+    let existing = match state
+        .db
+        .query_unpaged(
+            "SELECT teacher_id FROM class_home_teacher WHERE field_of_study=? AND semester=? AND section=?",
+            (&field_of_study, &semester, &section),
+        )
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
+    };
+
+    let mut assigned_teacher_id: Option<String> = None;
+    if let Some(rows) = existing.rows {
+        if let Some(row) = rows.into_iter().next() {
+            if let Ok((tid,)) = row.into_typed::<(String,)>() {
+                assigned_teacher_id = Some(tid);
+            }
+        }
+    }
+
+    if assigned_teacher_id.as_deref().is_none() {
+        return ok(json!({"ok": true}));
+    }
+    if assigned_teacher_id.as_deref() != Some(teacher_id.as_str()) {
+        return err(
+            StatusCode::CONFLICT,
+            "Class is assigned to a different home teacher",
+        );
+    }
+
+    if let Err(e) = state
+        .db
+        .query_unpaged(
+            "DELETE FROM class_home_teacher WHERE field_of_study=? AND semester=? AND section=?",
+            (&field_of_study, &semester, &section),
+        )
+        .await
+    {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+    }
+    if let Err(e) = state
+        .db
+        .query_unpaged(
+            "DELETE FROM home_classes_by_teacher WHERE teacher_id=? AND field_of_study=? AND semester=? AND section=?",
+            (&teacher_id, &field_of_study, &semester, &section),
+        )
+        .await
+    {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+    }
+
+    ok(json!({"ok": true}))
+}
+
 async fn list_notifications(
     State(state): State<AppState>, headers: HeaderMap
 ) -> impl IntoResponse {
@@ -668,6 +1358,45 @@ async fn attendance_for_student(
     let subject = q.get("subject").cloned().unwrap_or_else(|| "ALL".to_string());
     if subject != "ALL" && !valid_subjects().contains(subject.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid subject filter");
+    }
+
+    if reqp.role == "teacher" {
+        let Some((student_field, student_semester, student_section)) =
+            get_student_class_context(&state, &student_id).await
+        else {
+            return err(StatusCode::NOT_FOUND, "Student not found");
+        };
+
+        let subject_access = match fetch_teacher_subject_access(&state, &u.id).await {
+            Ok(v) => v,
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+        let home_classes = match fetch_teacher_home_classes(&state, &u.id).await {
+            Ok(v) => v,
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+        let (_class_keys, class_subject_keys, home_class_keys, _allowed_classes) =
+            build_teacher_access_summary(&subject_access, &home_classes);
+
+        let student_class_key = class_key(&student_field, &student_semester, &student_section);
+        let can_view = if subject == "ALL" {
+            home_class_keys.contains(&student_class_key)
+        } else {
+            home_class_keys.contains(&student_class_key)
+                || class_subject_keys.contains(&class_subject_key(
+                    &student_field,
+                    &student_semester,
+                    &student_section,
+                    &subject,
+                ))
+        };
+
+        if !can_view {
+            return err(
+                StatusCode::FORBIDDEN,
+                "Not allowed to view attendance for this student/class",
+            );
+        }
     }
 
     let res = if subject == "ALL" {
@@ -733,6 +1462,24 @@ async fn attendance_upsert(
         return err(StatusCode::BAD_REQUEST, "records must be a non-empty array");
     }
 
+    let teacher_subject_keys = if reqp.role == "teacher" {
+        let subject_access = match fetch_teacher_subject_access(&state, &u.id).await {
+            Ok(v) => v,
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+        let home_classes = match fetch_teacher_home_classes(&state, &u.id).await {
+            Ok(v) => v,
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+        let (_class_keys, class_subject_keys, _home_class_keys, _allowed_classes) =
+            build_teacher_access_summary(&subject_access, &home_classes);
+        class_subject_keys
+    } else {
+        HashSet::new()
+    };
+
+    let mut student_class_cache: HashMap<String, (String, String, String)> = HashMap::new();
+
     for record in records {
         let student_id = record
             .get("student_id")
@@ -758,18 +1505,42 @@ async fn attendance_upsert(
             .unwrap_or("")
             .trim()
             .to_lowercase();
-        let marked_by = record
-            .get("marked_by")
-            .and_then(|v| v.as_str())
-            .unwrap_or(u.id.as_str())
-            .trim()
-            .to_string();
+        let marked_by = if reqp.role == "admin" {
+            record
+                .get("marked_by")
+                .and_then(|v| v.as_str())
+                .unwrap_or(u.id.as_str())
+                .trim()
+                .to_string()
+        } else {
+            u.id.clone()
+        };
 
         if student_id.is_empty() || !is_iso_date_only(&date) || !valid_subjects().contains(subject.as_str()) {
             return err(StatusCode::BAD_REQUEST, "Invalid attendance record payload");
         }
         if status != "present" && status != "absent" {
             return err(StatusCode::BAD_REQUEST, "Invalid attendance status");
+        }
+
+        if reqp.role == "teacher" {
+            let class_ctx = if let Some(existing) = student_class_cache.get(&student_id) {
+                existing.clone()
+            } else {
+                let Some(found) = get_student_class_context(&state, &student_id).await else {
+                    return err(StatusCode::BAD_REQUEST, "Invalid student_id in attendance payload");
+                };
+                student_class_cache.insert(student_id.clone(), found.clone());
+                found
+            };
+
+            let subject_key = class_subject_key(&class_ctx.0, &class_ctx.1, &class_ctx.2, &subject);
+            if !teacher_subject_keys.contains(&subject_key) {
+                return err(
+                    StatusCode::FORBIDDEN,
+                    "Not allowed to mark attendance for this class/subject",
+                );
+            }
         }
 
         let row_id = record

@@ -13,18 +13,25 @@
     height: 60px;
     padding: 0;
     background:
-        linear-gradient(145deg, rgba(12, 12, 16, 0.94), rgba(8, 8, 12, 0.92)),
-        rgba(0, 0, 0, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+        linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 14%, rgba(6, 10, 18, 0.88) 44%, rgba(4, 7, 13, 0.9) 100%),
+        linear-gradient(145deg, rgba(13, 16, 24, 0.82), rgba(5, 8, 14, 0.86));
+    border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 14px;
     box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.34),
-        0 2px 0 rgba(255, 255, 255, 0.18) inset;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+        0 16px 38px rgba(0, 0, 0, 0.42),
+        0 1px 0 rgba(255, 255, 255, 0.28) inset,
+        0 -1px 0 rgba(255, 255, 255, 0.08) inset;
+    backdrop-filter: blur(18px) saturate(132%);
+    -webkit-backdrop-filter: blur(18px) saturate(132%);
     position: relative;
     overflow: hidden;
     will-change: height;
+    transition:
+        background-color 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        backdrop-filter 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+        -webkit-backdrop-filter 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .card-nav::before {
@@ -32,9 +39,54 @@
     position: absolute;
     inset: 0;
     background:
-        radial-gradient(700px 70px at 50% -20%, rgba(255, 255, 255, 0.12), transparent 70%),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.08), transparent 20%, transparent 80%, rgba(255, 255, 255, 0.08));
+        linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 24%, transparent 46%),
+        radial-gradient(620px 95px at 50% -28%, rgba(255, 255, 255, 0.22), transparent 72%),
+        radial-gradient(260px 92px at 0% 0%, rgba(255, 255, 255, 0.16), transparent 76%),
+        radial-gradient(260px 92px at 100% 0%, rgba(255, 255, 255, 0.16), transparent 76%),
+        linear-gradient(90deg, rgba(0, 0, 0, 0.32), transparent 16%, transparent 84%, rgba(0, 0, 0, 0.32));
+    opacity: 0.92;
     pointer-events: none;
+    transition: opacity 0.45s ease;
+}
+
+.card-nav::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(290px 58px at 50% 52%, rgba(84, 120, 192, 0.26), transparent 72%);
+    mix-blend-mode: screen;
+    opacity: 0.48;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+}
+
+.card-nav.card-nav--white {
+    background: #ffffff;
+    border: 1px solid rgba(14, 18, 26, 0.12);
+    box-shadow:
+        0 12px 28px rgba(8, 12, 18, 0.18),
+        0 1px 0 rgba(255, 255, 255, 0.94) inset;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.card-nav.card-nav--white::before,
+.card-nav.card-nav--white::after {
+    opacity: 0;
+}
+
+.card-nav.card-nav--solid {
+    background: #000000;
+    border: 1px solid #000000;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.card-nav.card-nav--solid::before,
+.card-nav.card-nav--solid::after {
+    opacity: 0;
 }
 
 .card-nav-top {
@@ -60,7 +112,7 @@
     gap: 6px;
     padding: 0 0.5rem;
     border-radius: 10px;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.25s ease, color 0.35s ease;
 }
 
 .hamburger-menu:hover {
@@ -78,8 +130,17 @@
     transition:
         transform 0.25s ease,
         opacity 0.2s ease,
-        margin 0.3s ease;
+        margin 0.3s ease,
+        background-color 0.35s ease;
     transform-origin: 50% 50%;
+}
+
+.card-nav.card-nav--white .hamburger-menu {
+    color: #0d1118;
+}
+
+.card-nav.card-nav--white .hamburger-menu:hover {
+    background: rgba(6, 10, 16, 0.08);
 }
 
 .hamburger-menu.open .hamburger-line:first-child {
@@ -109,6 +170,7 @@
     text-transform: uppercase;
     line-height: 1;
     color: var(--color-white);
+    transition: color 0.35s ease;
 }
 
 .card-nav-logo-subtext {
@@ -118,6 +180,15 @@
     text-transform: uppercase;
     color: rgba(255, 255, 255, 0.56);
     line-height: 1;
+    transition: color 0.35s ease;
+}
+
+.card-nav.card-nav--white .card-nav-logo-text {
+    color: #0f131a;
+}
+
+.card-nav.card-nav--white .card-nav-logo-subtext {
+    color: rgba(15, 19, 26, 0.62);
 }
 
 .card-nav-cta-button {
@@ -130,10 +201,25 @@
     height: calc(100% - 12px);
     font-weight: 700;
     cursor: pointer;
-    transition: transform 0.2s ease, box-shadow 0.24s ease;
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.24s ease,
+        background-color 0.35s ease,
+        color 0.35s ease,
+        border-color 0.35s ease;
     font-size: 0.79rem;
     letter-spacing: 0.03em;
     box-shadow: 0 10px 20px rgba(0, 0, 0, 0.24);
+}
+
+.card-nav.card-nav--white .card-nav-cta-button {
+    background: #0f131a;
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(6, 10, 16, 0.2);
+}
+
+.card-nav.card-nav--white .card-nav-cta-button:hover {
+    background: #1a212d;
 }
 
 .card-nav-cta-button:hover {
@@ -158,6 +244,13 @@
     border: 1px solid rgba(255, 255, 255, 0.18);
     padding: 0.28rem 0.52rem;
     border-radius: 6px;
+    transition: color 0.35s ease, background-color 0.35s ease, border-color 0.35s ease;
+}
+
+.card-nav.card-nav--white .user-role-badge {
+    color: #1b2431;
+    background: rgba(14, 18, 26, 0.08);
+    border-color: rgba(14, 18, 26, 0.2);
 }
 
 .logout-button {

@@ -98,6 +98,8 @@ function AppContent() {
   const { user, profile } = useAuth();
   const location = useLocation();
   const isInternalPage = ['/dashboard', '/attendance', '/resources', '/teacher/upload', '/matrix', '/teacher-attendance', '/admin'].includes(location.pathname);
+  // Force solid black nav everywhere
+  const navVariant = 'solid';
 
   // Re-calculate nav items here to have access to auth context inside AuthProvider
   const currentNavItems = [
@@ -124,9 +126,10 @@ function AppContent() {
           <CardNav
             items={currentNavItems}
             baseColor="#000000"
-            menuColor="#fff"
-            buttonBgColor="#fff"
-            buttonTextColor="#000"
+            menuColor="#ffffff"
+            buttonBgColor="#ffffff"
+            buttonTextColor="#000000"
+            variant={navVariant}
             ease="power3.out"
             isInternalPage={isInternalPage}
           />
