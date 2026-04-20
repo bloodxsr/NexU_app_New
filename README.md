@@ -1,117 +1,91 @@
-# NEXU ERP (Local SQLite Edition)
+# NEXU ERP (ScyllaDB Edition)
 
 <p align="center">
   <img src="./NEXU.png" alt="NEXU Logo" width="200" />
 </p>
 
-NEXU is a role-based college ERP web app for students and teachers, running fully on a local Rust + SQLite backend.
+NEXU is a role-based college ERP web app built with React + Rust (Axum), now running on ScyllaDB (CQL).
 
-## Features
+## Highlights
 
-- Auth with username + email + password
-- Role-based app flows
-  - Student: attendance, resources, assignments, channels
-  - Teacher: attendance marking, resource publish, schedule/assignment management
-- Academic targeting
-  - Branch/field: `AIML`, `IIOT`, `CSE`
-  - Semester: `1-8`
-  - Section: `A`, `B`, `C`
-- Attendance tracking by subject (`Physics`, `Chemistry`, `Maths`)
-- Resources split by type (`note`, `assignment`) with deadline support
-- Matrix-like channels (Announcements, Faculty Desk, Project Groups)
-- Local session handling with token hashing in DB
+- ScyllaDB-backed backend with automatic keyspace/table bootstrap.
+- Role-aware app flows for student, teacher, and admin views.
+- Teacher attendance marking and student attendance retrieval.
+- Teacher RFID attendance module.
+- Attendance export to Excel and PDF with branch/semester/section and date-range filters.
+- Binary file upload flow for resources and notification attachments.
+- Matrix registration proxy endpoint for controlled account provisioning.
 
 ## Tech Stack
 
-- Frontend: React 19 + Vite + React Router
-- State/data: TanStack Query
-- Backend: Rust + Axum + Tokio
-- Database: SQLite (`rusqlite` + `r2d2`)
+- Frontend: React 19, Vite, React Router, TanStack Query.
+- Backend: Rust, Axum, Tokio.
+- Database: ScyllaDB using CQL via the scylla Rust driver.
+- Documents/Exports: xlsx, jspdf, jspdf-autotable.
 
-## Matrix Integration
+## Current Feature Coverage
 
-NEXU includes a fully integrated Matrix chat interface (inspired by Cinny) to connect students and faculty via customized Matrix homeservers (such as Synapse or Dendrite).
+Fully wired in the current backend:
 
-### Automated Account Registration (Admin Proxy)
+- Auth: signup, signin, session, signout.
+- Profiles: list students, list all profiles (admin), profile fetch, RFID link, metadata update.
+- Attendance: student attendance upsert + fetch.
+- Teacher attendance: RFID log + manual update + list.
+- Resources: list, create, and file upload endpoint.
+- Notifications: list/create with optional uploaded attachment URL.
+- Matrix registration proxy endpoint.
 
-By default, Matrix homeservers strictly disable open, unauthenticated account registration to prevent spam. This ordinarily causes a `403 Forbidden` error when users attempt to register directly from a web client. 
+Currently placeholder/stub handlers in this backend snapshot:
 
-To solve this efficiently for the college network, NEXU's Rust backend contains a **Matrix Application Service Proxy**. It securely bypasses this restriction by using an administrative token to provision accounts on behalf of verified users.
+- Submissions.
+- Assignments.
+- Schedule.
+- Channels/messages.
 
-#### 1. Configure the Matrix Homeserver (Synapse Example)
-To allow the Rust backend to register users, you must configure your Matrix homeserver to accept Application Service registrations.
+## Quick Start (Windows)
 
-Generate an admin registration token (a secure, random string):
-```bash
-openssl rand -hex 32
+Use the launcher script:
+
+```bat
+start.bat
 ```
 
-In your `homeserver.yaml` (for Synapse), ensure the token is configured:
-```yaml
-# Enable registration
-enable_registration: true
+This script:
 
-# But restrict it to requests holding this specific token
-registration_shared_secret: "YOUR_GENERATED_TOKEN_HERE"
-```
-*Note: Depending on your Matrix distribution, you may instead need to register NEXU as an official AppService via an `appservice.yaml` file.*
+1. Starts a 3-node ScyllaDB cluster through Docker Compose.
+2. Waits for node health.
+3. Starts the Rust backend with SCYLLA_URI + SCYLLA_RF.
+4. Starts the Vite frontend.
 
-#### 2. Run the NEXU Backend with the Token
-When deploying the `nexu-backend`, pass the token to the server environment using the `MATRIX_ADMIN_TOKEN` variable:
+## Manual Local Setup
 
-```bash
-export MATRIX_ADMIN_TOKEN="YOUR_GENERATED_TOKEN_HERE"
-cargo run --manifest-path backend/Cargo.toml
-```
+Prerequisites:
 
-#### 3. How the Registration Flow Works
-1. A student goes to the NEXU Matrix login page and clicks **Register**.
-2. The React frontend (`matrix-js-sdk`) sends their desired username and password to the Rust backend at `POST /api/matrix/register`.
-3. **Security Check:** The Rust backend intercepts the request and cryptographically verifies the user holds a valid `x-session-token` (they must be currently logged into the NEXU ERP).
-4. If authorized, the Rust backend attaches the `MATRIX_ADMIN_TOKEN` and forwards a privileged `POST /_matrix/client/v3/register` request directly to your Matrix node.
-5. The Matrix node successfully provisions the user and returns their `access_token` and `device_id`.
-6. Our backend proxies those credentials back to the frontend, instantly logging the student into the Matrix chat without them realizing the proxy occurred.
+- Node.js 20+
+- Rust stable
+- Docker Desktop
 
-
-## Project Structure
-
-- `src/`: frontend app
-- `backend/src/main.rs`: API routes, schema migration, auth/session logic
-- `data/nexu.db`: SQLite DB (auto-created)
-- `data/uploads/`: static upload path served at `/uploads` (legacy/optional)
-
-## API Groups
-
-- `/api/auth/*`: signup, signin, session, signout
-- `/api/profiles/*`: student listing and profile lookup
-- `/api/attendance/*`: attendance fetch/upsert
-- `/api/resources`: list/create resources
-- `/api/submissions`: student assignment submissions
-- `/api/assignments*`: teacher assignment CRUD-lite
-- `/api/schedule*`: teacher schedule CRUD-lite
-- `/api/channels*`: channel list + messages
-
-## Commands
-
-Install dependencies:
+Install frontend dependencies:
 
 ```bash
 npm install
 ```
 
-Run backend (Axum on `3001`):
+Start Scylla nodes:
 
 ```bash
-npm start
+docker compose up -d scylla-node1 scylla-node2 scylla-node3
 ```
 
-Run backend directly with Cargo:
+Run backend (PowerShell example):
 
-```bash
+```powershell
+$env:SCYLLA_RF="3"
+$env:SCYLLA_URI="127.0.0.1:9042,127.0.0.1:9043,127.0.0.1:9044"
 cargo run --manifest-path backend/Cargo.toml
 ```
 
-Run frontend dev server (Vite on `5173`):
+Run frontend:
 
 ```bash
 npm run dev
@@ -123,66 +97,59 @@ Build frontend:
 npm run build
 ```
 
-Lint frontend:
-
-```bash
-npm run lint
-```
-
-Preview production frontend bundle:
-
-```bash
-npm run preview
-```
-
 Backend compile check:
 
 ```bash
-cargo check --manifest-path backend/Cargo.toml --locked
+cd backend
+cargo check
 ```
 
-## Local Development Flow
+## Environment Variables
 
-Use two terminals:
+- PORT: backend bind port (default 3001).
+- SCYLLA_URI: comma-separated Scylla nodes (default 127.0.0.1:9042).
+- SCYLLA_RF: replication factor used in keyspace setup (default 3).
+- MATRIX_ADMIN_TOKEN: optional token used by matrix register proxy.
 
-1. `npm start`
-2. `npm run dev`
+## API Groups
 
-Vite proxies `/api` to `http://localhost:3001`.
+- /api/auth/*
+- /api/profiles/*
+- /api/attendance/*
+- /api/teacher_attendance/*
+- /api/resources
+- /api/uploads/resources
+- /api/notifications
+- /api/matrix/register
 
-## Database Notes
+## Upload and Storage Behavior
 
-On backend startup, schema migrations run automatically and default channels are inserted if missing.
+- New resource/attachment uploads are stored as files under data/uploads/resources.
+- Stored file_url values are served paths like /uploads/resources/<generated-name>.
+- New uploads are no longer persisted as inline base64 data URLs.
 
-Clear all table data (keep schema):
+## Why Data Folder Still Exists
 
-```bash
-python3 - <<'PY'
-import sqlite3
-conn = sqlite3.connect('data/nexu.db')
-cur = conn.cursor()
-cur.execute("PRAGMA foreign_keys=OFF")
-cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-for (t,) in cur.fetchall():
-    cur.execute(f'DELETE FROM "{t}"')
-conn.commit()
-conn.close()
-print("Database cleared.")
-PY
-```
+The data folder is still used for local file storage and static serving:
 
-## Upload Behavior (Current)
+- data/uploads/resources for uploaded documents.
 
-- Teacher resource uploads are currently persisted inline as PDF data URLs in SQLite via `/api/resources`.
-- Student submissions are also stored as PDF data URLs in SQLite.
-- `/api/uploads/resources` still exists as a file-upload endpoint, but the current UI flow uses `/api/resources` data URLs.
+You may still see legacy SQLite files such as data/nexu.db or backend/data/nexu.db from older project versions. They are not used by the current Scylla runtime path.
+
+## Project Layout
+
+- src: frontend app
+- backend/src/main.rs: routes, auth/session logic, Scylla migration/bootstrap
+- docker-compose.yml: Scylla 3-node setup + app service
+- start.bat: one-click local startup workflow
 
 ## Troubleshooting
 
-- `manifest path backend/Cargo.toml does not exist`:
-  run commands from the project root:
-  `/media/asper/KALI LINUX/NexU_app-Backend-in-rust`
-- `socket hang up` or `EPIPE` from Vite proxy:
-  ensure backend (`npm start`) is running before frontend dev server.
-- Stale UI chunks after major UI changes:
-  hard refresh with `Ctrl+Shift+R`.
+- Backend starts but cannot connect to DB:
+  verify Scylla containers are healthy and SCYLLA_URI is correct.
+- File upload rejected:
+  ensure session is valid and file size is under limit.
+- Frontend API calls failing:
+  confirm backend is running on expected port and frontend dev server is active.
+- After large UI/runtime changes:
+  rebuild frontend and hard refresh the browser.
