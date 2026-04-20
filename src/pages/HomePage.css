@@ -195,9 +195,11 @@
 
 .home-credits-names {
     margin: 0.65rem auto 0;
-    max-width: 22ch;
-    font-size: clamp(1.4rem, 4.4vw, 3rem);
-    line-height: 1.08;
+    display: grid;
+    justify-items: center;
+    gap: 0.15em;
+    font-size: clamp(1.35rem, 4vw, 2.65rem);
+    line-height: 1.04;
     letter-spacing: -0.02em;
     font-weight: 800;
     text-transform: uppercase;
@@ -205,12 +207,8 @@
 }
 
 .home-credits-names span {
-    display: inline-block;
-    margin: 0 0.3ch;
-    font-size: 0.62em;
-    letter-spacing: 0.08em;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.85);
+    display: block;
+    white-space: nowrap;
 }
 
 @media (max-width: 640px) {
@@ -228,5 +226,10 @@
 
     .home-credits-label {
         letter-spacing: 0.14em;
+    }
+
+    .home-credits-names {
+        gap: 0.12em;
+        font-size: clamp(1.12rem, 7.2vw, 2rem);
     }
 }
