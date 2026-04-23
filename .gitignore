@@ -1,61 +1,56 @@
+# System Files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.vs/
+*.sln
+*.suo
+
+# Docker & Database Data
+data/
+scylla_data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
 # Logs
-logs
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# Environment & Secrets
 .env
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.vs/
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Rust / backend build artifacts
-target/
-backend/target/
-
-# Vite cache
-.vite/
-
-# Local runtime data
-data/nexu.db
-data/uploads/
-
-# Local scratch/secret files
-password
-backend/scratch.txt
-scratch.txt
-
-# Database temporary files
-data/*.db-shm
-data/*.db-wal
-data/*.db-journal
-
-# Environment files
 .env.*
-.env.local
-
-# Security / Certs
+!.env.example
 *.pem
 *.key
 *.csr
 *.crt
+password
 
-# Testing / Misc
+# --- Frontend (Node.js/Vite) ---
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+.vite/
+
+# --- Backend (Rust) ---
+target/
+backend/target/
+**/*.rs.bk
+backend/scratch.txt
+scratch.txt
+
+# Misc
 coverage/
-Thumbs.db
+temp/
+tmp/

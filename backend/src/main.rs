@@ -39,6 +39,55 @@ struct AppState {
     uploads_dir: PathBuf,
     resource_uploads_dir: PathBuf,
     http_client: reqwest::Client,
+    get_profile_stmt: scylla::prepared_statement::PreparedStatement,
+    session_user_stmt: scylla::prepared_statement::PreparedStatement,
+    user_by_id_stmt: scylla::prepared_statement::PreparedStatement,
+    list_resources_stmt: scylla::prepared_statement::PreparedStatement,
+    insert_resource_stmt: scylla::prepared_statement::PreparedStatement,
+    list_notifications_stmt: scylla::prepared_statement::PreparedStatement,
+    insert_notification_stmt: scylla::prepared_statement::PreparedStatement,
+    list_students_stmt: scylla::prepared_statement::PreparedStatement,
+    attendance_by_student_stmt: scylla::prepared_statement::PreparedStatement,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
+struct Notification {
+    id: String,
+    title: String,
+    body: String,
+    file_url: Option<String>,
+    author_id: String,
+    author_name: String,
+    created_at: String,
+}
+
+#[derive(Deserialize)]
+struct CreateResourceReq {
+    title: String,
+    file_url: String,
+    #[serde(rename = "type")]
+    rtype: String,
+    deadline: Option<String>,
+    field_of_study: String,
+    semester: String,
+    section: String,
+    subject: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
+struct Resource {
+    field_of_study: String,
+    semester: String,
+    section: String,
+    created_at: String,
+    id: String,
+    title: String,
+    file_url: Option<String>,
+    #[serde(rename = "type")]
+    resource_type: Option<String>,
+    teacher_id: Option<String>,
+    deadline: Option<String>,
+    subject: Option<String>,
 }
 
 #[derive(Clone)]
@@ -47,7 +96,9 @@ struct AttemptState {
     first_ts: i64,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+use scylla::macros::FromRow;
+
+#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
 struct User {
     id: String,
     email: String,
@@ -56,7 +107,7 @@ struct User {
     created_at: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
 struct Profile {
     id: String,
     email: String,
@@ -97,12 +148,31 @@ async fn main() {
     let db = Arc::new(session);
     migrate(&db).await;
 
+    let get_profile_stmt = db.prepare("SELECT id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details FROM profiles WHERE id=?").await.expect("prepare profile query");
+    let session_user_stmt = db.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash=?").await.expect("prepare session query");
+    let user_by_id_stmt = db.prepare("SELECT id, email, username, password, created_at FROM users WHERE id=?").await.expect("prepare user query");
+    let list_resources_stmt = db.prepare("SELECT field_of_study, semester, section, created_at, id, title, file_url, type AS resource_type, teacher_id, deadline, subject FROM resources WHERE field_of_study=? AND semester=? AND section=?").await.expect("prepare resources query");
+    let insert_resource_stmt = db.prepare("INSERT INTO resources (field_of_study, semester, section, created_at, id, title, file_url, type, teacher_id, deadline, subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").await.expect("prepare insert resource");
+    let list_notifications_stmt = db.prepare("SELECT id, title, body, file_url, author_id, author_name, created_at FROM notifications WHERE partition='global'").await.expect("prepare list notifications");
+    let insert_notification_stmt = db.prepare("INSERT INTO notifications (partition, created_at, id, title, body, file_url, author_id, author_name) VALUES ('global', ?, ?, ?, ?, ?, ?, ?)").await.expect("prepare insert notification");
+    let list_students_stmt = db.prepare("SELECT id, email, username, role, field_of_study, semester, section, created_at, updated_at FROM profiles_by_role WHERE role='student'").await.expect("prepare list students");
+    let attendance_by_student_stmt = db.prepare("SELECT student_id, subject, date, id, status, marked_by, created_at, updated_at FROM attendance WHERE student_id=?").await.expect("prepare attendance query");
+
     let state = AppState {
         db,
         auth_attempts: Arc::new(Mutex::new(HashMap::new())),
         uploads_dir,
         resource_uploads_dir,
         http_client: reqwest::Client::new(),
+        get_profile_stmt,
+        session_user_stmt,
+        user_by_id_stmt,
+        list_resources_stmt,
+        insert_resource_stmt,
+        list_notifications_stmt,
+        insert_notification_stmt,
+        list_students_stmt,
+        attendance_by_student_stmt,
     };
 
     let api = Router::new()
@@ -195,7 +265,7 @@ async fn migrate(session: &Arc<Session>) {
         "CREATE TABLE IF NOT EXISTS users_by_username (username text PRIMARY KEY, id text)",
         "CREATE TABLE IF NOT EXISTS profiles (id text PRIMARY KEY, email text, username text, role text, field_of_study text, semester text, section text, rfid_uid text, created_at text, updated_at text, about_me text, degrees text, resume_url text, payout_details text)",
         "CREATE TABLE IF NOT EXISTS teacher_attendance (teacher_id text, date text, status text, updated_by text, created_at text, updated_at text, PRIMARY KEY (teacher_id, date))",
-        "CREATE TABLE IF NOT EXISTS resources (field_of_study text, semester text, section text, created_at text, id text, title text, file_url text, type text, teacher_id text, deadline text, PRIMARY KEY ((field_of_study, semester, section), created_at)) WITH CLUSTERING ORDER BY (created_at DESC)",
+        "CREATE TABLE IF NOT EXISTS resources (field_of_study text, semester text, section text, created_at text, id text, title text, file_url text, type text, teacher_id text, deadline text, subject text, PRIMARY KEY ((field_of_study, semester, section), created_at)) WITH CLUSTERING ORDER BY (created_at DESC)",
         "CREATE TABLE IF NOT EXISTS submissions (resource_id text, student_id text, id text, file_name text, file_data_url text, created_at text, PRIMARY KEY (resource_id, student_id))",
         "CREATE TABLE IF NOT EXISTS assignments (user_id text, due_date text, id text, title text, description text, status text, created_at text, updated_at text, PRIMARY KEY (user_id, due_date)) WITH CLUSTERING ORDER BY (due_date ASC)",
         "CREATE TABLE IF NOT EXISTS schedules (user_id text, day text, slot text, id text, title text, location text, created_at text, PRIMARY KEY (user_id, day, slot)) WITH CLUSTERING ORDER BY (day ASC, slot ASC)",
@@ -217,6 +287,7 @@ async fn migrate(session: &Arc<Session>) {
     }
     
     let _ = session.query_unpaged("ALTER TABLE notifications ADD file_url text", ()).await;
+    let _ = session.query_unpaged("ALTER TABLE resources ADD subject text", ()).await;
     let _ = session.query_unpaged("ALTER TABLE profiles ADD about_me text", ()).await;
     let _ = session.query_unpaged("ALTER TABLE profiles ADD degrees text", ()).await;
     let _ = session.query_unpaged("ALTER TABLE profiles ADD resume_url text", ()).await;
@@ -346,30 +417,47 @@ fn auth_rate_limit(state: &AppState, key: String) -> bool {
 async fn session_user(state: &AppState, headers: &HeaderMap) -> Option<User> {
     let token = get_token(headers);
     if token.is_empty() { return None; }
-    let q = "SELECT user_id, expires_at FROM sessions WHERE token_hash=?";
-    let res = state.db.query_unpaged(q, (token_hash(&token),)).await.ok()?;
+    
+    // In Scylla 0.14, use execute_unpaged for prepared statements without paging
+    let res = state.db.execute_unpaged(&state.session_user_stmt, (token_hash(&token),)).await.ok()?;
     let rows = res.rows.unwrap_or_default();
     let row = rows.into_iter().next()?;
     let (user_id, expires_at) = row.into_typed::<(String, String)>().ok()?;
     if expires_at > now_iso() {
-        let uq = "SELECT id, email, username, password, created_at FROM users WHERE id=?";
-        let ures = state.db.query_unpaged(uq, (user_id,)).await.ok()?;
+        let ures = state.db.execute_unpaged(&state.user_by_id_stmt, (user_id,)).await.ok()?;
         let urows = ures.rows.unwrap_or_default();
         if let Some(urow) = urows.into_iter().next() {
-            let (id, email, username, password, created_at) = urow.into_typed::<(String, String, String, String, String)>().ok()?;
-            return Some(User { id, email, username, password, created_at });
+            return urow.into_typed::<User>().ok();
         }
     }
     None
 }
 
 async fn get_profile(state: &AppState, user_id: &str) -> Option<Profile> {
-    let q = "SELECT id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details FROM profiles WHERE id=?";
-    let res = state.db.query_unpaged(q, (user_id,)).await.ok()?;
+    let res = state.db.execute_unpaged(&state.get_profile_stmt, (user_id,)).await.ok()?;
     let rows = res.rows.unwrap_or_default();
     let row = rows.into_iter().next()?;
-    let (id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details) = row.into_typed::<(String, String, Option<String>, String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>)>().ok()?;
-    Some(Profile { id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details })
+    row.into_typed::<Profile>().ok()
+}
+
+/// Helper to consolidate auth checks across routes.
+async fn require_auth(state: &AppState, headers: &HeaderMap) -> Result<(User, Profile), (StatusCode, Json<Value>)> {
+    let Some(u) = session_user(state, headers).await else {
+        return Err(err(StatusCode::UNAUTHORIZED, "Unauthorized"));
+    };
+    let Some(p) = get_profile(state, &u.id).await else {
+        return Err(err(StatusCode::UNAUTHORIZED, "Unauthorized"));
+    };
+    Ok((u, p))
+}
+
+/// Helper to consolidate teacher access checks across routes.
+async fn require_teacher(state: &AppState, headers: &HeaderMap) -> Result<(User, Profile), (StatusCode, Json<Value>)> {
+    let (u, p) = require_auth(state, headers).await?;
+    if p.role != "teacher" && p.role != "admin" {
+        return Err(err(StatusCode::FORBIDDEN, "Access denied: Teachers/Admins only"));
+    }
+    Ok((u, p))
 }
 
 async fn get_student_class_context(
@@ -723,9 +811,10 @@ async fn list_students(
     headers: HeaderMap,
     Query(q): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
-    let Some(u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    let Some(p) = get_profile(&state, &u.id).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    if p.role != "teacher" { return err(StatusCode::FORBIDDEN, "Only teachers can view all students"); }
+    let (u, _) = match require_teacher(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
 
     let requested_field = q.get("field").cloned().unwrap_or_else(|| "ALL".to_string());
     let field_filter = normalize_branch(&requested_field);
@@ -746,7 +835,7 @@ async fn list_students(
         return ok(json!({"data": []}));
     }
     
-    let res = match state.db.query_unpaged("SELECT id, email, username, role, field_of_study, semester, section, created_at, updated_at FROM profiles_by_role WHERE role='student'", ()).await {
+    let res = match state.db.execute_unpaged(&state.list_students_stmt, ()).await {
         Ok(r) => r,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e))
     };
@@ -754,10 +843,10 @@ async fn list_students(
     let mut data = Vec::new();
     if let Some(rows) = res.rows {
         for row in rows {
-            if let Ok((id, email, username, role, field_of_study, semester, section, created_at, updated_at)) = row.into_typed::<(String, String, Option<String>, String, Option<String>, Option<String>, Option<String>, String, String)>() {
-                let Some(field_of_study_val) = field_of_study.clone() else { continue; };
-                let Some(semester_val) = semester.clone() else { continue; };
-                let Some(section_val) = section.clone() else { continue; };
+            if let Ok(p) = row.into_typed::<Profile>() {
+                let Some(field_of_study_val) = p.field_of_study.clone() else { continue; };
+                let Some(semester_val) = p.semester.clone() else { continue; };
+                let Some(section_val) = p.section.clone() else { continue; };
 
                 let Some((norm_field, norm_sem, norm_sec)) =
                     normalize_class_triplet(&field_of_study_val, &semester_val, &section_val)
@@ -774,7 +863,7 @@ async fn list_students(
                     continue;
                 }
 
-                data.push(json!({ "id": id, "email": email, "username": username, "role": role, "field_of_study": field_of_study, "semester": semester, "section": section, "created_at": created_at, "updated_at": updated_at }));
+                data.push(p);
             }
         }
     }
@@ -1303,16 +1392,19 @@ async fn admin_remove_home_teacher_class(
 async fn list_notifications(
     State(state): State<AppState>, headers: HeaderMap
 ) -> impl IntoResponse {
-    let Some(_u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    let res = match state.db.query_unpaged("SELECT id, title, body, file_url, author_id, author_name, created_at FROM notifications WHERE partition='global'", ()).await {
+    let _ = match require_auth(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let res = match state.db.execute_unpaged(&state.list_notifications_stmt, ()).await {
         Ok(r) => r,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e))
     };
     let mut data = Vec::new();
     if let Some(rows) = res.rows {
         for row in rows {
-            if let Ok((id, title, body, file_url, author_id, author_name, created_at)) = row.into_typed::<(String, String, String, Option<String>, String, String, String)>() {
-                data.push(json!({ "id": id, "title": title, "body": body, "file_url": file_url, "author_id": author_id, "author_name": author_name, "created_at": created_at }));
+            if let Ok(notif) = row.into_typed::<Notification>() {
+                data.push(notif);
             }
         }
     }
@@ -1322,8 +1414,10 @@ async fn list_notifications(
 async fn create_notification(
     State(state): State<AppState>, headers: HeaderMap, Json(body): Json<Value>
 ) -> impl IntoResponse {
-    let Some(u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    let Some(reqp) = get_profile(&state, &u.id).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
+    let (u, reqp) = match require_auth(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     if reqp.role != "admin" { return err(StatusCode::FORBIDDEN, "Only admins can post notifications"); }
 
     let title = body.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -1335,7 +1429,7 @@ async fn create_notification(
     let created_at = now_iso();
     let author_name = reqp.username.unwrap_or(u.username);
     
-    let _ = state.db.query_unpaged("INSERT INTO notifications (partition, created_at, id, title, body, file_url, author_id, author_name) VALUES ('global', ?, ?, ?, ?, ?, ?, ?)", (&created_at, &id, &title, &text, &file_url, &u.id, &author_name)).await;
+    let _ = state.db.execute_unpaged(&state.insert_notification_stmt, (&created_at, &id, &title, &text, &file_url, &u.id, &author_name)).await;
     ok(json!({"ok": true}))
 }
 
@@ -1345,8 +1439,10 @@ async fn attendance_for_student(
     Path(student_id): Path<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
-    let Some(u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    let Some(reqp) = get_profile(&state, &u.id).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
+    let (u, reqp) = match require_auth(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
 
     if reqp.role == "student" && reqp.id != student_id {
         return err(StatusCode::FORBIDDEN, "Access denied");
@@ -1400,10 +1496,7 @@ async fn attendance_for_student(
     }
 
     let res = if subject == "ALL" {
-        match state.db.query_unpaged(
-            "SELECT student_id, subject, date, id, status, marked_by, created_at, updated_at FROM attendance WHERE student_id=?",
-            (&student_id,),
-        ).await {
+        match state.db.execute_unpaged(&state.attendance_by_student_stmt, (&student_id,)).await {
             Ok(r) => r,
             Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
         }
@@ -1616,7 +1709,10 @@ async fn teacher_attendance_get(
 }
 
 async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let Some(_u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
+    let _ = match require_auth(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
     let field = q.get("field").cloned().unwrap_or_default();
     let semester = q.get("semester").cloned().unwrap_or_default();
     let section = q.get("section").cloned().unwrap_or_default();
@@ -1625,8 +1721,8 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
         return ok(json!({"data": []}));
     }
 
-    let res = match state.db.query_unpaged(
-        "SELECT field_of_study, semester, section, created_at, id, title, file_url, type, teacher_id, deadline FROM resources WHERE field_of_study=? AND semester=? AND section=?",
+    let res = match state.db.execute_unpaged(
+        &state.list_resources_stmt,
         (&field, &semester, &section),
     ).await {
         Ok(r) => r,
@@ -1636,58 +1732,57 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
     let mut data = Vec::new();
     if let Some(rows) = res.rows {
         for row in rows {
-            if let Ok((fos, sem, sec, created_at, id, title, file_url, rtype, teacher_id, deadline)) =
-                row.into_typed::<(String, String, String, String, String, String, Option<String>, Option<String>, Option<String>, Option<String>)>()
-            {
-                data.push(json!({
-                    "id": id, "title": title, "file_url": file_url, "type": rtype,
-                    "teacher_id": teacher_id, "deadline": deadline,
-                    "field_of_study": fos, "semester": sem, "section": sec,
-                    "created_at": created_at
-                }));
+            if let Ok(resource) = row.into_typed::<Resource>() {
+                data.push(resource);
             }
         }
     }
     ok(json!({"data": data}))
 }
 
-async fn create_resource(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<Value>) -> impl IntoResponse {
-    let Some(u) = session_user(&state, &headers).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    let Some(p) = get_profile(&state, &u.id).await else { return err(StatusCode::UNAUTHORIZED, "Unauthorized"); };
-    if p.role != "teacher" && p.role != "admin" { return err(StatusCode::FORBIDDEN, "Only teachers can upload resources"); }
+async fn create_resource(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<CreateResourceReq>) -> impl IntoResponse {
+    let (u, p) = match require_teacher(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
 
-    let title = body.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-    let file_url = body.get("file_url").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let rtype = body.get("type").and_then(|v| v.as_str()).unwrap_or("note").to_string();
-    let deadline = body.get("deadline").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let field_of_study = body.get("field_of_study").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let semester = body.get("semester").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let section = body.get("section").and_then(|v| v.as_str()).unwrap_or("").to_string();
-
-    if title.is_empty() || file_url.trim().is_empty() || field_of_study.is_empty() || semester.is_empty() || section.is_empty() {
+    if body.title.is_empty() || body.file_url.trim().is_empty() || body.field_of_study.is_empty() || body.semester.is_empty() || body.section.is_empty() || body.subject.is_empty() {
         return err(StatusCode::BAD_REQUEST, "Missing required fields");
     }
-    if !valid_branches().contains(field_of_study.as_str()) {
+    if !valid_branches().contains(body.field_of_study.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid field of study");
     }
-    if !valid_semesters().contains(semester.as_str()) {
+    if !valid_semesters().contains(body.semester.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid semester");
     }
-    if !valid_sections().contains(section.as_str()) {
+    if !valid_sections().contains(body.section.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid section");
     }
-    if rtype != "note" && rtype != "assignment" {
+    if body.rtype != "note" && body.rtype != "assignment" {
         return err(StatusCode::BAD_REQUEST, "Invalid resource type");
     }
-    if rtype == "assignment" && !is_iso_date_only(&deadline) {
+    if body.rtype == "assignment" && body.deadline.as_ref().map(|d| !is_iso_date_only(d)).unwrap_or(true) {
         return err(StatusCode::BAD_REQUEST, "Deadline is required for assignments");
     }
 
+    if p.role == "teacher" {
+        let subject_access = fetch_teacher_subject_access(&state, &u.id).await.unwrap_or_default();
+        let home_classes = fetch_teacher_home_classes(&state, &u.id).await.unwrap_or_default();
+        let (_class_keys, class_subject_keys, home_class_keys, _) = build_teacher_access_summary(&subject_access, &home_classes);
+
+        let is_home = home_class_keys.contains(&class_key(&body.field_of_study, &body.semester, &body.section));
+        let teaches_subj = class_subject_keys.contains(&class_subject_key(&body.field_of_study, &body.semester, &body.section, &body.subject));
+        
+        if !is_home && !teaches_subj {
+            return err(StatusCode::FORBIDDEN, "You do not have access to upload for this subject/class");
+        }
+    }
+
     // Persist only served file paths, never inline base64 payloads.
-    if !file_url.starts_with("/uploads/resources/") || file_url.contains("..") {
+    if !body.file_url.starts_with("/uploads/resources/") || body.file_url.contains("..") {
         return err(StatusCode::BAD_REQUEST, "Invalid uploaded file path");
     }
-    let relative = file_url.trim_start_matches("/uploads/");
+    let relative = body.file_url.trim_start_matches("/uploads/");
     let stored = state.uploads_dir.join(relative);
     if !stored.starts_with(&state.resource_uploads_dir) || !stored.exists() {
         return err(StatusCode::BAD_REQUEST, "Uploaded file not found");
@@ -1695,10 +1790,11 @@ async fn create_resource(State(state): State<AppState>, headers: HeaderMap, Json
 
     let id = new_id();
     let created_at = now_iso();
+    let deadline_val = body.deadline.unwrap_or_default();
 
-    if let Err(e) = state.db.query_unpaged(
-        "INSERT INTO resources (field_of_study, semester, section, created_at, id, title, file_url, type, teacher_id, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (&field_of_study, &semester, &section, &created_at, &id, &title, &file_url, &rtype, &u.id, &deadline),
+    if let Err(e) = state.db.execute_unpaged(
+        &state.insert_resource_stmt,
+        (&body.field_of_study, &body.semester, &body.section, &created_at, &id, &body.title, &body.file_url, &body.rtype, &u.id, &deadline_val, &body.subject),
     ).await {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
     }

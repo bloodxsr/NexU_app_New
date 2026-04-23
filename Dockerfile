@@ -1,10 +1,10 @@
 # Stage 1: Build the React frontend
 FROM node:20-alpine AS frontend-builder
 WORKDIR /app
-COPY package*.json ./
+COPY frontend/package*.json ./
 RUN npm ci
-COPY . .
-RUN npm run build
+COPY frontend ./frontend
+RUN cd frontend && npm run build
 
 # Stage 2: Build the Rust backend
 FROM rust:1.85-slim-bookworm AS backend-builder
@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y ca-certificates libssl3 sqlite3 && rm -
 WORKDIR /app
 
 # Copy the frontend build artifacts
-COPY --from=frontend-builder /app/dist ./dist
+COPY --from=frontend-builder /app/frontend/dist ./dist
 
 # Copy the compiled Rust binary
 COPY --from=backend-builder /app/backend/target/release/nexu-backend ./

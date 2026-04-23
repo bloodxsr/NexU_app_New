@@ -5,6 +5,10 @@ echo       3-Node ScyllaDB Cluster
 echo =========================================
 
 echo.
+echo [0/4] Pulling Docker images...
+docker pull scylladb/scylla:latest
+
+echo.
 echo [1/4] Starting ScyllaDB 3-Node Cluster...
 docker compose up -d scylla-node1
 
@@ -29,7 +33,7 @@ start "NexU Backend" cmd /k "title NexU Backend && set SCYLLA_RF=3 && set SCYLLA
 
 echo.
 echo [4/4] Starting Vite Frontend (opens in new window)...
-start "NexU Frontend" cmd /k "title NexU Frontend && npm run dev"
+start "NexU Frontend" cmd /k "title NexU Frontend && cd frontend && npm run dev"
 
 echo.
 echo All services started successfully!
