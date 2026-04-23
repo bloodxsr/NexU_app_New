@@ -54,4 +54,4 @@ For detailed information on architecture and implementation, refer to the intern
 Proprietary License. Strictly for private use only. Unauthorized copying, distribution, or reverse engineering will lead to severe legal consequences.
 
 ---
-*Built with care by the NexU Team.*
+*Built with care by the Xena-devs.*
