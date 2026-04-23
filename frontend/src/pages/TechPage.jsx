@@ -32,10 +32,10 @@ const TECH_STACK = [
         summary: 'Type-safe backend APIs with strong performance and predictable behavior.',
     },
     {
-        id: 'sqlite',
-        name: 'SQLite',
-        textLogo: 'SQL',
-        summary: 'Lightweight relational storage for fast local persistence and migration flow.',
+        id: 'scylladb',
+        name: 'ScyllaDB',
+        textLogo: 'CQL',
+        summary: 'High-performance, distributed NoSQL storage for academic records and high availability.',
     },
     {
         id: 'android',
@@ -74,7 +74,7 @@ export default function TechPage() {
                     <li>React interface handles role-based module views.</li>
                     <li>Vite pipeline powers fast build and iteration.</li>
                     <li>Rust + Axum process API logic with strict validation.</li>
-                    <li>SQLite stores structured data while Matrix handles realtime channels.</li>
+                    <li>ScyllaDB stores structured data while Matrix handles realtime channels.</li>
                 </ul>
             </div>
             <div className="split-page-right split-page-right--tech">

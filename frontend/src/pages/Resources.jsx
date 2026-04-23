@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { Navigate } from 'react-router-dom';
 import { GoDownload } from 'react-icons/go';
@@ -14,20 +14,52 @@ const toLocalDateKey = (dateLike = new Date()) => {
     return `${y}-${m}-${day}`;
 };
 
+const isPdfResource = (resource) => {
+    const url = String(resource?.file_url || '').toLowerCase();
+    return url.startsWith('data:application/pdf') || url.endsWith('.pdf');
+};
+
 export default function Resources() {
     const { user, profile, loading: authLoading, profileError } = useAuth();
     const [calendarMonth, setCalendarMonth] = useState(new Date());
     const [hoveredDate, setHoveredDate] = useState('');
     const [viewingResource, setViewingResource] = useState(null);
 
+    // Disable Lenis when PDF viewer is open
+    useEffect(() => {
+        if (viewingResource) {
+            // Try to find Lenis instance and disable it
+            if (window.lenis) {
+                window.lenis.stop();
+            }
+            document.body.style.overflow = 'hidden';
+        } else {
+            if (window.lenis) {
+                window.lenis.start();
+            }
+            document.body.style.overflow = '';
+        }
+    }, [viewingResource]);
+
+    const [searchInput, setSearchInput] = useState('');
+    const [searchTerm, setSearchTerm] = useState('');
+
+    // Only update searchTerm when Enter is pressed
+    const handleSearchInputKeyDown = (e) => {
+        if (e.key === 'Enter') {
+            setSearchTerm(searchInput.trim());
+        }
+    };
+
     const resourcesQuery = useQuery({
-        queryKey: ['resources', profile?.field_of_study, profile?.semester, profile?.section],
+        queryKey: ['resources', profile?.field_of_study, profile?.semester, profile?.section, searchTerm],
         enabled: !!user && !!profile?.field_of_study,
         queryFn: async () => {
             return await resourceApi.listByAudience(
                 profile.field_of_study,
                 profile?.semester,
                 profile?.section,
+                searchTerm,
             );
         },
     });
@@ -140,11 +172,12 @@ export default function Resources() {
                             </button>
                         </div>
                     </div>
-                    <div className="pdf-viewer-body" style={{ flex: 1, position: 'relative' }}>
-                        <iframe 
-                            src={viewingResource.file_url} 
+                    <div className="pdf-viewer-body" style={{ flex: 1, position: 'relative', minHeight: 0, overflow: 'hidden' }}>
+                        <iframe
+                            src={viewingResource.file_url}
                             style={{ width: '100%', height: '100%', border: 'none' }}
                             title={viewingResource.title}
+                            data-lenis-prevent
                         />
                     </div>
                 </div>
@@ -158,8 +191,18 @@ export default function Resources() {
                     <p className="module-refreshing">Refreshing...</p>
                 )}
                 <p className="module-subtext">
-                    Materials for {profile.field_of_study} • Semester {profile.semester} • Section {profile.section}.
+                    Materials for {profile.field_of_study} | Semester {profile.semester} | Section {profile.section}.
                 </p>
+                <div className="form-group module-filter">
+                    <label>Search resources</label>
+                    <input
+                        type="search"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        onKeyDown={handleSearchInputKeyDown}
+                        placeholder="Type and press Enter to search by title, subject, or type..."
+                    />
+                </div>
                 {resourcesError && (
                     <div className="module-message error">{resourcesError}</div>
                 )}
@@ -175,15 +218,15 @@ export default function Resources() {
                                 <div key={subject}>
                                     <h3 style={{marginTop: '1.5rem', marginBottom: '0.5rem'}}>{subject}</h3>
                                     {notes.map((res) => (
-                                        <div key={res.id} className="module-item-card" style={{cursor: res.file_url && res.file_url.startsWith('data:application/pdf') ? 'pointer' : 'default'}}
-                                            onClick={() => res.file_url && res.file_url.startsWith('data:application/pdf') ? setViewingResource(res) : undefined}
+                                        <div key={res.id} className="module-item-card" style={{cursor: isPdfResource(res) ? 'pointer' : 'default'}}
+                                            onClick={() => isPdfResource(res) ? setViewingResource(res) : undefined}
                                         >
                                             <div>
                                                 <div className="module-chip note">Note</div>
                                                 <h3>{res.title}</h3>
                                                 <p className="module-muted-sm">Uploaded: {new Date(res.created_at).toLocaleDateString()}</p>
                                             </div>
-                                            {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
+                                            {isPdfResource(res) ? (
                                                 <button className="module-btn" onClick={e => {e.stopPropagation(); setViewingResource(res);}}>
                                                     View PDF
                                                 </button>
@@ -236,7 +279,7 @@ export default function Resources() {
                                                         <div className="module-calendar-tooltip">
                                                             <div className="module-tooltip-title">Due on {cell.iso}</div>
                                                             {(deadlineResourcesMap.get(cell.iso) || []).map((resItem) => {
-                                                                const isPdf = resItem.file_url && resItem.file_url.startsWith('data:application/pdf');
+                                                                const isPdf = isPdfResource(resItem);
                                                                 return (
                                                                     <button
                                                                         key={resItem.id}
@@ -266,15 +309,15 @@ export default function Resources() {
                                         const today = toLocalDateKey(new Date());
                                         const isOverdue = !!res.deadline && res.deadline < today;
                                         return (
-                                            <div key={res.id} className="module-item-card" style={{cursor: res.file_url && res.file_url.startsWith('data:application/pdf') ? 'pointer' : 'default'}}
-                                                onClick={() => res.file_url && res.file_url.startsWith('data:application/pdf') ? setViewingResource(res) : undefined}
+                                            <div key={res.id} className="module-item-card" style={{cursor: isPdfResource(res) ? 'pointer' : 'default'}}
+                                                onClick={() => isPdfResource(res) ? setViewingResource(res) : undefined}
                                             >
                                                 <div>
                                                     <div className="module-chip assignment">Assignment</div>
                                                     <h3>{res.title}</h3>
-                                                    <p className="module-muted-sm">Deadline: {res.deadline || 'Not set'} {isOverdue ? '• Overdue' : ''}</p>
+                                                    <p className="module-muted-sm">Deadline: {res.deadline || 'Not set'} {isOverdue ? '| Overdue' : ''}</p>
                                                 </div>
-                                                {res.file_url && res.file_url.startsWith('data:application/pdf') ? (
+                                                {isPdfResource(res) ? (
                                                     <button className="module-btn" onClick={e => {e.stopPropagation(); setViewingResource(res);}}>
                                                         View PDF
                                                     </button>
@@ -295,3 +338,4 @@ export default function Resources() {
         </div>
     );
 }
+

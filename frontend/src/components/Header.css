@@ -10,17 +10,17 @@
     z-index: 100;
     transition: padding 0.3s ease, background-color 0.3s ease, color 0.3s ease;
     color: var(--color-white);
+    /* Glassmorphism effect applied all across */
+    background-color: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
 }
 
 .site-header.scrolled {
     padding: 0.25rem 3rem;
     background-color: rgba(0, 0, 0, 0.85);
-    /* Dark semi-transparent background */
-    backdrop-filter: blur(10px);
-    /* Frosted glass effect */
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    /* Very subtle bottom border */
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .header-logo a {

@@ -161,7 +161,6 @@ const CardNav = ({
             <nav
                 ref={navRef}
                 className={`card-nav ${variant === 'white' ? 'card-nav--white' : (variant === 'solid' ? 'card-nav--solid' : 'card-nav--dark')} ${isExpanded ? 'open' : ''}`}
-                style={{ backgroundColor: baseColor }}
             >
                 <div className="card-nav-top">
                     <div

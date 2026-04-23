@@ -37,6 +37,48 @@ services:
       scylla-node2:
         condition: service_started
 
+  minio:
+    image: minio/minio
+    container_name: nexu-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=nexu_admin
+      - MINIO_ROOT_PASSWORD=nexu_secret_123
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.13
+    container_name: nexu-meilisearch
+    ports:
+      - "7700:7700"
+    environment:
+      - MEILI_MASTER_KEY=nexu_meili_master
+      - MEILI_ENV=development
+      - MEILI_NO_ANALYTICS=true
+    volumes:
+      - meili_data:/meili_data
+
+  postgres:
+    image: postgres:16
+    container_name: nexu-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=nexu
+      - POSTGRES_USER=nexu_admin
+      - POSTGRES_PASSWORD=nexu_secret_123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexu_admin -d nexu"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   nexu:
     build:
       context: .
@@ -48,9 +90,32 @@ services:
       - nexu_data:/app/data
     environment:
       - PORT=3001
+      - SCYLLA_URI=nexu-scylla-node1,nexu-scylla-node2,nexu-scylla-node3
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ACCESS_KEY=nexu_admin
+      - MINIO_SECRET_KEY=nexu_secret_123
+      - MINIO_REGION=us-east-1
+      - MINIO_BUCKET=nexu-resources
+      - MEILI_URL=http://meilisearch:7700
+      - MEILI_MASTER_KEY=nexu_meili_master
+      - MEILI_INDEX_RESOURCES=resources
+      - MEILI_INDEX_STUDENTS=students
+      - DATABASE_URL=postgres://nexu_admin:nexu_secret_123@postgres:5432/nexu
+    depends_on:
+      scylla-node1:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      meilisearch:
+        condition: service_started
+      postgres:
+        condition: service_healthy
 
 volumes:
   scylla_data_1:
   scylla_data_2:
   scylla_data_3:
   nexu_data:
+  minio_data:
+  meili_data:
+  postgres_data:

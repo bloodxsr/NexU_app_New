@@ -109,9 +109,11 @@ export const profileApi = {
     return data.data ?? null;
   },
 
-  async listStudents(fieldOfStudy = 'ALL') {
+  async listStudents(fieldOfStudy = 'ALL', searchTerm = '') {
     const qs = new URLSearchParams();
     if (fieldOfStudy) qs.set('field', fieldOfStudy);
+    const q = String(searchTerm || '').trim();
+    if (q) qs.set('q', q);
     const data = await apiFetch(`/api/profiles/students?${qs.toString()}`, { method: 'GET' });
     return data.data ?? [];
   },
@@ -202,8 +204,10 @@ export const attendanceApi = {
 };
 
 export const resourceApi = {
-  async listByAudience(fieldOfStudy, semester, section) {
+  async listByAudience(fieldOfStudy, semester, section, searchTerm = '') {
     const qs = new URLSearchParams({ field: fieldOfStudy, semester, section });
+    const q = String(searchTerm || '').trim();
+    if (q) qs.set('q', q);
     const data = await apiFetch(`/api/resources?${qs.toString()}`, { method: 'GET' });
     return data.data ?? [];
   },

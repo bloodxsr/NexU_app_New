@@ -20,7 +20,7 @@ const topics = [
     {
         id: 'tech',
         number: '03.',
-        text: 'Engineered with React, Vite, Rust, SQLite, and Matrix Protocol for secure, reliable, real-time campus operations.',
+        text: 'Engineered with React, Vite, Rust, ScyllaDB, and Matrix Protocol for secure, reliable, real-time campus operations.',
         img: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&q=80&w=1200'
     }
 ];

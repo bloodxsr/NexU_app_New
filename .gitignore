@@ -10,9 +10,20 @@ Thumbs.db
 *.sln
 *.suo
 
+# Antigravity AI
+.gemini/
+.antigravity/
+.antigravityignore
+knowledge/
+brain/
+
 # Docker & Database Data
 data/
 scylla_data/
+scylla_data_*/
+postgres_data/
+meili_data/
+minio_data/
 *.db
 *.db-shm
 *.db-wal
@@ -34,7 +45,7 @@ yarn-debug.log*
 *.crt
 password
 
-# --- Frontend (Node.js/Vite) ---
+# Frontend (Node.js/Vite)
 node_modules/
 frontend/node_modules/
 dist/
@@ -43,9 +54,10 @@ frontend/dist-ssr/
 frontend/.vite/
 .vite/
 
-# --- Backend (Rust) ---
+# Backend (Rust)
 target/
 backend/target/
+**/Cargo.lock.bk
 **/*.rs.bk
 backend/scratch.txt
 scratch.txt
@@ -54,3 +66,5 @@ scratch.txt
 coverage/
 temp/
 tmp/
+project_docs.md
+PROJECT_DOCUMENTATION.md

@@ -31,6 +31,21 @@ export default function Dashboard() {
     const [newFile, setNewFile] = useState(null);
     const [posting, setPosting] = useState(false);
     const [viewingResource, setViewingResource] = useState(null);
+
+    // Disable Lenis when PDF viewer is open
+    useEffect(() => {
+        if (viewingResource) {
+            if (window.lenis) {
+                window.lenis.stop();
+            }
+            document.body.style.overflow = 'hidden';
+        } else {
+            if (window.lenis) {
+                window.lenis.start();
+            }
+            document.body.style.overflow = '';
+        }
+    }, [viewingResource]);
     const [editMode, setEditMode] = useState(false);
     const [aboutMe, setAboutMe] = useState(profile?.about_me || '');
     const [profileMessage, setProfileMessage] = useState('');
@@ -186,10 +201,11 @@ export default function Dashboard() {
                         </div>
                     </div>
                     <div className="pdf-viewer-body" style={{ flex: 1, position: 'relative' }}>
-                        <iframe 
-                            src={viewingResource.file_url} 
-                            style={{ width: '100%', height: '100%', border: 'none' }}
+                        <iframe
+                            src={viewingResource.file_url}
+                            style={{ width: '100%', height: '100%', border: 'none', overflow: 'auto' }}
                             title={viewingResource.title}
+                            data-lenis-prevent
                         />
                     </div>
                 </div>
@@ -201,14 +217,7 @@ export default function Dashboard() {
                         <h1 className="dashboard-title">Dashboard</h1>
                         <h2 className="dashboard-name">{displayName}</h2>
                         <p className="dashboard-email">{profile?.email || user.email}</p>
-                        <div className="dashboard-action-row">
-                            <Link className="dashboard-action primary" to={isTeacher ? '/teacher/upload' : '/resources'}>
-                                {isTeacher ? 'Upload Resources' : 'View Resources'}
-                            </Link>
-                            <Link className="dashboard-action ghost" to="/matrix">
-                                Open Matrix
-                            </Link>
-                        </div>
+
                     </div>
 
                     <div className="dashboard-hero-side">
@@ -294,14 +303,14 @@ export default function Dashboard() {
                     )}
                     <FeatureCard
                         title="Matrix Protocol"
-                        desc="Official communication channels for announcements, faculty desk, and project groups."
+                        desc="Coming Soon."
                         to="/matrix"
                         spotlightColor="rgba(255, 0, 132, 0.2)"
                     />
                     {isTeacher && (
                         <FeatureCard
                             title="RFID Portal"
-                            desc="Link your physical RFID tag to your profile and view your automated hardware check-ins."
+                            desc="Check your attendance and export your own attendance data."
                             to="/teacher-attendance"
                             spotlightColor="rgba(180, 50, 255, 0.22)"
                         />
@@ -323,7 +332,15 @@ export default function Dashboard() {
                             <h2>About Me</h2>
                         </section>
 
-                        <div style={{ marginTop: '1.2rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '1.2rem' }}>
+                        <div style={{
+                            marginTop: '1.2rem',
+                            background: 'rgba(255,255,255,0.03)',
+                            border: '1px solid rgba(255,255,255,0.07)',
+                            borderRadius: '10px',
+                            padding: '1.2rem',
+                            backdropFilter: 'blur(10px)',
+                            WebkitBackdropFilter: 'blur(10px)'
+                        }}>
                             {!editMode && (
                                 <>
                                     <p style={{ margin: 0, marginBottom: '0.8rem', color: 'rgba(255,255,255,0.86)', lineHeight: '1.6' }}>
@@ -401,7 +418,14 @@ export default function Dashboard() {
                         </div>
                     )}
                     {notifications.map(note => (
-                        <div key={note.id} style={{ background: 'rgba(255,255,255,0.03)', padding: '1.5rem', borderRadius: '8px', borderLeft: '3px solid var(--color-orange)' }}>
+                        <div key={note.id} style={{
+                            background: 'rgba(255,255,255,0.03)',
+                            padding: '1.5rem',
+                            borderRadius: '8px',
+                            borderLeft: '3px solid var(--color-orange)',
+                            backdropFilter: 'blur(10px)',
+                            WebkitBackdropFilter: 'blur(10px)'
+                        }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                                 <h3 style={{ color: '#fff', fontSize: '1.1rem' }}>{note.title}</h3>
                                 <span style={{ fontSize: '0.8rem', color: 'var(--color-gray)' }}>{new Date(note.created_at).toLocaleDateString()}</span>

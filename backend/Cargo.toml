@@ -19,3 +19,7 @@ futures = "0.3"
 tower-http = { version = "0.5", features = ["cors", "fs", "set-header"] }
 http = "1"
 reqwest = { version = "0.13.2", features = ["json"] }
+aws-config = "1.1"
+aws-sdk-s3 = "1.17"
+aws-credential-types = "1.1"
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres"] }

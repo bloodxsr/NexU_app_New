@@ -69,6 +69,9 @@ function App() {
       infinite: false,
     });
 
+    // Expose Lenis globally for overlay control
+    window.lenis = lenis;
+
     lenis.on('scroll', ScrollTrigger.update);
 
     const tickerCallback = (time) => {
@@ -82,6 +85,7 @@ function App() {
     return () => {
       lenis.destroy();
       gsap.ticker.remove(tickerCallback);
+      window.lenis = undefined;
     };
   }, []);
 

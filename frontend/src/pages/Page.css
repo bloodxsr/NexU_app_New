@@ -1003,6 +1003,7 @@
         radial-gradient(circle, rgba(132, 157, 198, 0.2) 1.1px, transparent 1.25px);
     background-size: auto, auto, 18px 18px;
     background-position: center, center, 0 0;
+    background-attachment: fixed;
 }
 
 .dashboard-content {
@@ -1037,8 +1038,11 @@
     margin-bottom: 2rem;
     padding: clamp(1.2rem, 2.8vw, 1.8rem);
     border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: #000000;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
 }
 
 .dashboard-kicker {
@@ -1118,10 +1122,12 @@
 }
 
 .dashboard-meta-block {
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 12px;
     padding: 0.85rem 0.95rem;
-    background: #000000;
+    background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
 
 .dashboard-meta-block p {
@@ -1273,7 +1279,14 @@
 
 /* Shared internal-module visuals: attendance, resources, matrix, uploads */
 .module-page {
-    background: #000000;
+    background-color: #04070d;
+    background-image:
+        radial-gradient(960px 520px at 14% 100%, rgba(18, 38, 76, 0.34), transparent 64%),
+        radial-gradient(900px 500px at 86% -16%, rgba(138, 162, 201, 0.08), transparent 62%),
+        radial-gradient(circle, rgba(132, 157, 198, 0.2) 1.1px, transparent 1.25px);
+    background-size: auto, auto, 18px 18px;
+    background-position: center, center, 0 0;
+    background-attachment: fixed;
 }
 
 .module-content {
@@ -1515,9 +1528,11 @@
     align-items: center;
     padding: 1rem;
     margin-bottom: 0.7rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 12px;
-    background: #000000;
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 
 .module-item-card h3 {

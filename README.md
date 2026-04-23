@@ -1,157 +1,57 @@
-# NEXU ERP (ScyllaDB Edition)
+# NEXU ERP (ScyllaDB + Rust + React)
 
 <p align="center">
   <img src="./NEXU.png" alt="NEXU Logo" width="200" />
 </p>
 
-NEXU is a role-based college ERP web app built with React + Rust (Axum), now running on ScyllaDB (CQL).
-
+NEXU is a premium, high-performance college ERP platform built for speed and aesthetics. It leverages a Rust (Axum) backend powered by ScyllaDB for extreme scalability and a modern React frontend with a high-end glassmorphic design system.
 
 ## Highlights
 
-- **Unified PDF Viewer:** Inline PDF viewing for resources and assignments, with seamless overlay experience.
-- **Subject-Based Organization:** Notes and assignments are grouped and filtered by subject (Physics, Chemistry, Maths, etc.) for clarity.
-- **Teacher Upload Constraints:** Teachers can only upload resources/assignments for subjects they are authorized for, enforced by backend and UI.
-- **ScyllaDB-backed backend** with automatic keyspace/table bootstrap.
-- **Role-aware app flows** for student, teacher, and admin views.
-- **Teacher attendance marking** and student attendance retrieval.
-- **Teacher RFID attendance module.**
-- **Attendance export** to Excel and PDF with branch/semester/section and date-range filters.
-- **Binary file upload** flow for resources and notification attachments.
-- **Matrix protocol integration** for secure, decentralized communication.
-
+- **Premium Glassmorphism:** State-of-the-art UI featuring backdrop blurs, frosted glass cards, and a fixed dot-pattern foundation.
+- **ScyllaDB Optimized:** High-performance data layer using prepared statements and native deserialization for sub-millisecond query responses.
+- **Smooth UX:** Integrated Lenis smooth scrolling with intelligent scroll-control for nested overlays (PDF Viewers).
+- **Unified PDF Viewer:** Full-screen immersive PDF viewing for resources and assignments without scroll-jacking.
+- **Role-Based Workspace:** Specialized dashboards for Students, Teachers, and Admins with strict authorization gating.
+- **Teacher Attendance Module:** Automated marking, bulk status updates, and advanced export capabilities (Excel/PDF).
+- **Infrastructure Ready:** Fully containerized with Docker Compose, featuring a 3-node ScyllaDB cluster, MinIO for storage, and Meilisearch for discovery.
 
 ## Tech Stack
 
-- **Frontend:** React 19, Vite, React Router, TanStack Query, GSAP, modern CSS modules.
-- **Backend:** Rust, Axum, Tokio async runtime.
-- **Database:** ScyllaDB (CQL, distributed, high-performance), with legacy SQLite for local dev.
-- **Realtime Messaging:** Matrix protocol (decentralized, E2E encrypted, official channels).
-- **PDF & Document Handling:** jsPDF, jspdf-autotable, native browser PDF rendering.
-- **Other:** Docker Compose (multi-node dev), Android Studio (planned mobile expansion).
-
-
-## Core Features
-
-- **Authentication:** Signup, signin, session, signout, role-based access.
-- **Profiles:** Student/teacher/admin profiles, RFID linking, metadata update.
-- **Attendance:** Student attendance upsert/fetch, teacher RFID/manual marking, PDF/Excel export.
-- **Assignments:** Upload, deadline calendar, subject grouping, teacher upload constraints, PDF viewing.
-- **Notes/Resources:** Upload, subject grouping, inline PDF viewer, teacher upload constraints.
-- **Notifications:** List/create with optional file attachment.
-- **Matrix Messaging:** Secure, decentralized, E2E encrypted communication for official channels.
-- **Admin Portal:** Manage teacher access, assign home classes, subject permissions.
-- **Mobile Ready:** Responsive UI, Android Studio support for future native app.
+- **Frontend:** React 19, Vite, TanStack Query, GSAP (Animations), Lenis (Smooth Scroll), Vanilla CSS (Custom Design System).
+- **Backend:** Rust, Axum, Tokio (Async Runtime), Scylla-Rust-Driver (Native Database Driver).
+- **Databases:** 
+  - **ScyllaDB:** Primary high-throughput store for attendance, resources, and logs.
+  - **PostgreSQL:** Relational store for core user profiles and class hierarchies.
+- **Object Storage:** MinIO (S3-compatible) for all document and resource assets.
+- **Search:** Meilisearch for lightning-fast resource discovery.
+- **Messaging:** Matrix Protocol integration (Secure, Decentralized communication).
 
 ## Quick Start (Windows)
 
-Use the launcher script:
+Launch the entire ecosystem with a single command:
 
 ```bat
 start.bat
 ```
 
-This script:
+The launcher will:
+1. Initialize the 3-node ScyllaDB cluster.
+2. Wait for node synchronization and health checks.
+3. Boot the Rust backend (automatically migrating keyspaces and tables).
+4. Start the Vite development server.
 
-1. Starts a 3-node ScyllaDB cluster through Docker Compose.
-2. Waits for node health.
-3. Starts the Rust backend with SCYLLA_URI + SCYLLA_RF.
-4. Starts the Vite frontend.
+## Wiki and Documentation
 
-## Manual Local Setup
+For detailed information on architecture and implementation, refer to the internal documentation:
+- [Architecture Overview](docs/architecture.md)
+- [Database Schema](docs/db_schema.md)
+- [UI Design Guidelines](docs/ui_system.md)
+- [Release Notes](docs/release_notes.md)
 
-Prerequisites:
+## License
 
-- Node.js 20+
-- Rust stable
-- Docker Desktop
+Proprietary License. Strictly for private use only. Unauthorized copying, distribution, or reverse engineering will lead to severe legal consequences.
 
-Install frontend dependencies:
-
-```bash
-npm install
-```
-
-Start Scylla nodes:
-
-```bash
-docker compose up -d scylla-node1 scylla-node2 scylla-node3
-```
-
-Run backend (PowerShell example):
-
-```powershell
-$env:SCYLLA_RF="3"
-$env:SCYLLA_URI="127.0.0.1:9042,127.0.0.1:9043,127.0.0.1:9044"
-cargo run --manifest-path backend/Cargo.toml
-```
-
-Run frontend:
-
-```bash
-npm run dev
-```
-
-Build frontend:
-
-```bash
-npm run build
-```
-
-Backend compile check:
-
-```bash
-cd backend
-cargo check
-```
-
-## Environment Variables
-
-- PORT: backend bind port (default 3001).
-- SCYLLA_URI: comma-separated Scylla nodes (default 127.0.0.1:9042).
-- SCYLLA_RF: replication factor used in keyspace setup (default 3).
-- MATRIX_ADMIN_TOKEN: optional token used by matrix register proxy.
-
-## API Groups
-
-- /api/auth/*
-- /api/profiles/*
-- /api/attendance/*
-- /api/teacher_attendance/*
-- /api/resources
-- /api/uploads/resources
-- /api/notifications
-- /api/matrix/register
-
-## Upload and Storage Behavior
-
-- New resource/attachment uploads are stored as files under data/uploads/resources.
-- Stored file_url values are served paths like /uploads/resources/<generated-name>.
-- New uploads are no longer persisted as inline base64 data URLs.
-
-## Why Data Folder Still Exists
-
-The data folder is still used for local file storage and static serving:
-
-- data/uploads/resources for uploaded documents.
-
-You may still see legacy SQLite files such as data/nexu.db or backend/data/nexu.db from older project versions. They are not used by the current Scylla runtime path.
-
-
-## Project Layout
-
-- `src/`: Frontend React app
-- `backend/src/main.rs`: Rust backend (Axum), routes, session logic, Scylla migration/bootstrap
-- `docker-compose.yml`: Scylla 3-node setup + app service
-- `start.bat`: One-click local startup workflow
-
-## Troubleshooting
-
-- Backend starts but cannot connect to DB:
-  verify Scylla containers are healthy and SCYLLA_URI is correct.
-- File upload rejected:
-  ensure session is valid and file size is under limit.
-- Frontend API calls failing:
-  confirm backend is running on expected port and frontend dev server is active.
-- After large UI/runtime changes:
-  rebuild frontend and hard refresh the browser.
+---
+*Built with care by the NexU Team.*

@@ -98,6 +98,7 @@ export default function Attendance() {
     const [selectedField, setSelectedField] = useState('ALL');
     const [selectedSemester, setSelectedSemester] = useState('ALL');
     const [selectedSection, setSelectedSection] = useState('ALL');
+    const [studentSearch, setStudentSearch] = useState('');
     const [teacherMode, setTeacherMode] = useState(TEACHER_MODE.SUBJECT);
     const [teacherSubject, setTeacherSubject] = useState('Physics');
     const [homeRoomSubject, setHomeRoomSubject] = useState('ALL');
@@ -110,10 +111,10 @@ export default function Attendance() {
     const queryClient = useQueryClient();
 
     const studentsQuery = useQuery({
-        queryKey: ['students', selectedField],
+        queryKey: ['students', selectedField, studentSearch],
         enabled: !!user && !!profile && isTeacher,
         queryFn: async () => {
-            return await profileApi.listStudents(selectedField);
+            return await profileApi.listStudents(selectedField, studentSearch);
         },
     });
 
@@ -357,7 +358,7 @@ export default function Attendance() {
         if (isTeacher) {
             setTimeout(() => setSelectedStudents({}), 0);
         }
-    }, [isTeacher, teacherMode, selectedField, selectedSemester, selectedSection, teacherSubject, homeRoomSubject]);
+    }, [isTeacher, teacherMode, selectedField, selectedSemester, selectedSection, teacherSubject, homeRoomSubject, studentSearch]);
 
     const handleCheckboxChange = (studentId) => {
         setSelectedStudents(prev => ({
@@ -788,6 +789,16 @@ export default function Attendance() {
                             : 'No home room class is assigned to your account yet.'}
                     </div>
                 )}
+                <div className="form-group module-filter">
+                    <label>Search Student</label>
+                    <input
+                        type="search"
+                        value={studentSearch}
+                        onChange={(e) => setStudentSearch(e.target.value)}
+                        placeholder="Search by name, email, id, class..."
+                        disabled={!hasActiveAssignments}
+                    />
+                </div>
                 <div className="form-group module-filter">
                     <label>Filter Branch</label>
                     <select value={selectedField} onChange={(e) => setSelectedField(e.target.value)} disabled={!hasActiveAssignments}>

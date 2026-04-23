@@ -5,34 +5,39 @@ echo "      Starting NexU Fullstack App        "
 echo "      (Linux Shell Mode)                 "
 echo "========================================="
 
-# 1. Pull latest images
-echo -e "\n[0/3] Pulling Docker images..."
+echo -e "\n[0/4] Pulling Docker images..."
 docker pull scylladb/scylla:latest
+docker pull minio/minio:latest
+docker pull getmeili/meilisearch:v1.13
+docker pull postgres:16
 
+echo -e "\n[1/4] Starting Scylla + MinIO + Meilisearch + PostgreSQL..."
+docker compose up -d scylla-node1 scylla-node2 scylla-node3 minio meilisearch postgres
 
-# 2. Start ScyllaDB Cluster
-echo -e "\n[1/3] Starting ScyllaDB Cluster..."
-docker compose up -d scylla-node1 scylla-node2 scylla-node3
-
-# 2. Start Backend in background
-echo -e "\n[2/3] Starting Rust Backend..."
+echo -e "\n[2/4] Starting Rust Backend..."
 export SCYLLA_RF=3
 export SCYLLA_URI=127.0.0.1:9042,127.0.0.1:9043,127.0.0.1:9044
+export MINIO_ENDPOINT=http://127.0.0.1:9000
+export MINIO_ACCESS_KEY=nexu_admin
+export MINIO_SECRET_KEY=nexu_secret_123
+export MINIO_BUCKET=nexu-resources
+export MEILI_URL=http://127.0.0.1:7700
+export MEILI_MASTER_KEY=nexu_meili_master
+export MEILI_INDEX_RESOURCES=resources
+export MEILI_INDEX_STUDENTS=students
+export DATABASE_URL=postgres://nexu_admin:nexu_secret_123@127.0.0.1:5432/nexu
 cargo run --manifest-path backend/Cargo.toml &
 BACKEND_PID=$!
 
-# 3. Start Frontend in background
-echo -e "\n[3/3] Starting Vite Frontend..."
-cd frontend
+echo -e "\n[3/4] Starting Vite Frontend..."
+cd frontend || exit 1
 npm run dev &
 FRONTEND_PID=$!
 
 echo -e "\nAll services are starting up!"
 echo "Backend PID: $BACKEND_PID"
 echo "Frontend PID: $FRONTEND_PID"
-echo "ScyllaDB nodes are running in Docker."
 
-# Function to kill background processes on exit
 cleanup() {
     echo -e "\nStopping all services..."
     kill $BACKEND_PID
@@ -42,6 +47,4 @@ cleanup() {
 }
 
 trap cleanup SIGINT
-
-# Keep the script running to see logs
 wait
