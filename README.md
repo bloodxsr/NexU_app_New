@@ -1,4 +1,4 @@
-# NEXU ERP (ScyllaDB Edition)
+# NEXU ERP
 
 <p align="center">
   <img src="./NEXU.png" alt="NEXU Logo" width="200" />
