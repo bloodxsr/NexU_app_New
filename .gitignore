@@ -10,13 +10,6 @@ Thumbs.db
 *.sln
 *.suo
 
-# Antigravity AI
-.gemini/
-.antigravity/
-.antigravityignore
-knowledge/
-brain/
-
 # Docker & Database Data
 data/
 scylla_data/
