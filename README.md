@@ -65,6 +65,7 @@ Make sure your `.env` is set up. Key variables include:
 *   [Architecture Overview](docs/architecture.md)
 *   [Database Schema](docs/db_schema.md)
 *   [Release Notes](docs/release_notes.md)
+*   [UI system](docs/ui_system.md)
 
 ## License
 
