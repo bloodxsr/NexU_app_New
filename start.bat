@@ -40,7 +40,8 @@ start "NexU Backend" cmd /k "title NexU Backend && set SCYLLA_RF=3 && set SCYLLA
 
 echo.
 echo [4/4] Starting Vite Frontend (opens in new window)...
-start "NexU Frontend" cmd /k "title NexU Frontend && cd frontend && npm install && npm run dev"
+start "NexU Frontend" cmd /k "title NexU Frontend && cd frontend && npm install"
+cmd /k "npm run dev"
 
 echo.
 echo All services started successfully!
