@@ -663,13 +663,26 @@ fn is_iso_date_only(v: &str) -> bool {
         .is_match(v)
 }
 
-fn valid_branches() -> HashSet<&'static str> { HashSet::from(["AIML", "IIOT", "CSE"]) }
+fn valid_branches() -> HashSet<&'static str> { HashSet::from(["AIML", "IIOT", "CSE", "CYBER", "AIDS", "CSAM"]) }
 fn valid_semesters() -> HashSet<&'static str> { HashSet::from(["1", "2", "3", "4", "5", "6", "7", "8"]) }
 fn valid_sections() -> HashSet<&'static str> { HashSet::from(["A", "B", "C"]) }
-fn valid_subjects() -> HashSet<&'static str> { HashSet::from(["Physics", "Chemistry", "Maths"]) }
+fn valid_subjects() -> HashSet<&'static str> { 
+    HashSet::from([
+        "Electrical Science", "Applied Mathematics I", "Engineering Graphics", "Manufacturing Processes",
+        "Communication Skills", "Applied Physics I", "Indian Constitution", "Engineering Mechanics",
+        "Programming in C", "Workshop Practice", "Environmental Science", "Applied Chemistry",
+        "Human Values and Professional Ethics", "Applied Physics II", "Applied Mathematics II",
+        "Probability, Statistics and Linear Algebra", "Data Structures", "Critical Reasoning and System Thinking",
+        "Digital Logic Design", "Universal Human Values", "Principles of Artificial Intelligence"
+    ]) 
+}
 
 fn normalize_branch(value: &str) -> String {
-    value.trim().to_uppercase()
+    let v = value.trim().to_uppercase();
+    if v == "CYBERSECURITY" || v == "CYBER SECURITY" { return "CYBER".to_string(); }
+    if v == "CS-AM" || v == "CS AM" { return "CSAM".to_string(); }
+    if v == "AI & DS" || v == "AI AND DS" { return "AIDS".to_string(); }
+    v
 }
 
 fn normalize_semester(value: &str) -> String {
@@ -681,11 +694,38 @@ fn normalize_section(value: &str) -> String {
 }
 
 fn canonical_subject(value: &str) -> Option<String> {
-    match value.trim().to_lowercase().as_str() {
-        "physics" => Some("Physics".to_string()),
-        "chemistry" => Some("Chemistry".to_string()),
-        "maths" => Some("Maths".to_string()),
-        _ => None,
+    let v = value.trim().to_lowercase();
+    match v.as_str() {
+        "electrical science" => Some("Electrical Science".to_string()),
+        "applied mathematics i" => Some("Applied Mathematics I".to_string()),
+        "engineering graphics" => Some("Engineering Graphics".to_string()),
+        "manufacturing processes" => Some("Manufacturing Processes".to_string()),
+        "communication skills" => Some("Communication Skills".to_string()),
+        "applied physics i" => Some("Applied Physics I".to_string()),
+        "indian constitution" => Some("Indian Constitution".to_string()),
+        "engineering mechanics" => Some("Engineering Mechanics".to_string()),
+        "programming in c" => Some("Programming in C".to_string()),
+        "workshop practice" => Some("Workshop Practice".to_string()),
+        "environmental science" => Some("Environmental Science".to_string()),
+        "applied chemistry" => Some("Applied Chemistry".to_string()),
+        "human values and professional ethics" => Some("Human Values and Professional Ethics".to_string()),
+        "applied physics ii" => Some("Applied Physics II".to_string()),
+        "applied mathematics ii" => Some("Applied Mathematics II".to_string()),
+        "probability, statistics and linear algebra" => Some("Probability, Statistics and Linear Algebra".to_string()),
+        "data structures" => Some("Data Structures".to_string()),
+        "critical reasoning and system thinking" => Some("Critical Reasoning and System Thinking".to_string()),
+        "digital logic design" => Some("Digital Logic Design".to_string()),
+        "universal human values" => Some("Universal Human Values".to_string()),
+        "principles of artificial intelligence" => Some("Principles of Artificial Intelligence".to_string()),
+        _ => {
+            // Fallback for any subject already in our valid list if it's not in the match but in the set
+            for s in valid_subjects() {
+                if s.to_lowercase() == v {
+                    return Some(s.to_string());
+                }
+            }
+            None
+        },
     }
 }
 
@@ -1106,9 +1146,7 @@ async fn auth_signup(
     let username = body.get("username").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
     let password = body.get("password").and_then(|v| v.as_str()).unwrap_or("");
     let role = body.get("role").and_then(|v| v.as_str()).unwrap_or("student");
-    let field = body.get("fieldOfStudy").and_then(|v| v.as_str()).unwrap_or("AIML");
-    let semester = body.get("semester").and_then(|v| v.as_str()).unwrap_or("").trim();
-    let section = body.get("section").and_then(|v| v.as_str()).unwrap_or("").trim().to_uppercase();
+    
     if username.is_empty() || email.is_empty() || password.is_empty() { return err(StatusCode::BAD_REQUEST, "Required fields missing"); }
     if password.len() < 8 { return err(StatusCode::BAD_REQUEST, "Password must be at least 8 characters"); }
     
@@ -1116,22 +1154,38 @@ async fn auth_signup(
         return err(StatusCode::CONFLICT, "User already registered");
     }
     
-
     let user_id = new_id();
     let created = now_iso();
     let role_norm = if role == "admin" { "admin" } else if role == "teacher" { "teacher" } else { "student" };
     
+    let mut field_opt: Option<String> = None;
+    let mut sem_opt: Option<String> = None;
+    let mut sec_opt: Option<String> = None;
+
     // Whitelist check
     if role_norm != "admin" {
         if role_norm == "student" {
-            let auth_res = match sqlx::query("SELECT email FROM authorized_students WHERE email = $1")
+            let auth_res = match sqlx::query("SELECT field_of_study, semester, section FROM authorized_students WHERE email = $1")
                 .bind(&email)
                 .fetch_optional(&state.pg_pool)
                 .await {
                     Ok(v) => v,
                     Err(e) => return internal_err(e),
                 };
-            if auth_res.is_none() {
+            
+            if let Some(row) = auth_res {
+                let f: String = row.try_get("field_of_study").unwrap_or_else(|_| "".to_string());
+                let s: String = row.try_get("semester").unwrap_or_else(|_| "".to_string());
+                let sec: String = row.try_get("section").unwrap_or_else(|_| "".to_string());
+                
+                if !valid_branches().contains(f.as_str()) || !valid_semesters().contains(s.as_str()) || !valid_sections().contains(sec.as_str()) {
+                    return err(StatusCode::BAD_REQUEST, "Whitelist data for this student is invalid. Contact Admin.");
+                }
+                
+                field_opt = Some(f);
+                sem_opt = Some(s);
+                sec_opt = Some(sec);
+            } else {
                 return err(StatusCode::FORBIDDEN, "Your email is not in the authorized student list. Please contact administration.");
             }
         } else if role_norm == "teacher" {
@@ -1147,25 +1201,6 @@ async fn auth_signup(
             }
         }
     }
-    if role_norm == "student" && (!valid_branches().contains(field) || !valid_semesters().contains(semester) || !valid_sections().contains(section.as_str())) {
-        return err(StatusCode::BAD_REQUEST, "Invalid enrollment data");
-    }
-
-    let field_opt: Option<String> = if role_norm == "student" {
-        Some(field.to_string())
-    } else {
-        None
-    };
-    let sem_opt: Option<String> = if role_norm == "student" {
-        Some(semester.to_string())
-    } else {
-        None
-    };
-    let sec_opt: Option<String> = if role_norm == "student" {
-        Some(section.to_string())
-    } else {
-        None
-    };
 
     let pwd_hash = hash_password(password);
     if let Err(e) = sqlx::query(
@@ -2783,7 +2818,7 @@ fn resource_matches_search_query(resource: &Resource, search_term: &str) -> bool
 }
 
 async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let _ = match require_auth(&state, &headers).await {
+    let (_u, p) = match require_auth(&state, &headers).await {
         Ok(v) => v,
         Err(e) => return e,
     };
@@ -2794,6 +2829,15 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
         .get("q")
         .map(|value| value.trim().to_string())
         .unwrap_or_default();
+
+    // Student constraints: cannot view resources for future semesters
+    if p.role == "student" {
+        let current_sem: i32 = p.semester.as_deref().unwrap_or("1").parse().unwrap_or(1);
+        let requested_sem: i32 = semester.parse().unwrap_or(1);
+        if requested_sem > current_sem {
+            return err(StatusCode::FORBIDDEN, "Access denied: You cannot view resources for future semesters.");
+        }
+    }
 
     if field.is_empty() || semester.is_empty() || section.is_empty() {
         return ok(json!({"data": []}));
@@ -2855,6 +2899,9 @@ async fn create_resource(State(state): State<AppState>, headers: HeaderMap, Json
     }
     if !valid_sections().contains(body.section.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Invalid section");
+    }
+    if !valid_subjects().contains(body.subject.as_str()) {
+        return err(StatusCode::BAD_REQUEST, "Invalid subject");
     }
     if body.rtype != "note" && body.rtype != "assignment" {
         return err(StatusCode::BAD_REQUEST, "Invalid resource type");
@@ -3150,72 +3197,78 @@ async fn perform_student_maintenance(state: &AppState) -> anyhow::Result<()> {
     let current_month = now.month();
 
     // Fetch all students from Postgres (single source of truth for relational data)
-    let students = sqlx::query!("SELECT id, email, role, semester, created_at FROM profiles WHERE role = 'student'")
+    // Fetch all students from Postgres
+    let rows = match sqlx::query("SELECT id, email, role, semester, created_at FROM profiles WHERE role = 'student'")
         .fetch_all(&state.pg_pool)
-        .await?;
+        .await {
+            Ok(v) => v,
+            Err(_) => return Ok(()), // Skip if table not ready yet
+        };
 
-    for s in students {
-        let enrollment_date = match chrono::DateTime::parse_from_rfc3339(&s.created_at) {
+    for row in rows {
+        let s_id: String = row.try_get("id").unwrap_or_default();
+        let s_email: String = row.try_get("email").unwrap_or_default();
+        let s_role: String = row.try_get("role").unwrap_or_default();
+        let s_semester: Option<String> = row.try_get("semester").ok();
+        let s_created_at: String = row.try_get("created_at").unwrap_or_default();
+
+        let enrollment_date = match chrono::DateTime::parse_from_rfc3339(&s_created_at) {
             Ok(dt) => dt.with_timezone(&Utc),
             Err(_) => continue,
         };
 
-        // Calculation: 
-        // Term 1 (Aug-Dec), Term 2 (Jan-June)
-        // Semesters since enrollment = (years_diff * 2) + (current_month >= 8 ? 1 : 0)
-        // Note: Students are assumed to enroll in August (the start of the academic year)
         let years_diff = current_year - enrollment_date.year();
         let target_semester_val = (years_diff * 2) + (if current_month >= 8 { 1 } else { 0 });
 
         let (new_semester, new_role) = if target_semester_val > 8 {
             (Some("8".to_string()), "graduated".to_string())
         } else if target_semester_val <= 0 {
-            (Some("1".to_string()), s.role.clone())
+            (Some("1".to_string()), s_role.clone())
         } else {
-            (Some(target_semester_val.to_string()), s.role.clone())
+            (Some(target_semester_val.to_string()), s_role.clone())
         };
 
         // Update if changed
-        if new_semester.as_deref() != s.semester.as_deref() || new_role != s.role {
+        if new_semester != s_semester || new_role != s_role {
             let updated_at = now_iso();
             
             // 1. Update Postgres
-            sqlx::query!(
-                "UPDATE profiles SET semester = $1, role = $2, updated_at = $3 WHERE id = $4",
-                new_semester.as_deref(),
-                new_role,
-                updated_at,
-                s.id
+            let _ = sqlx::query(
+                "UPDATE profiles SET semester = $1, role = $2, updated_at = $3 WHERE id = $4"
             )
+            .bind(&new_semester)
+            .bind(&new_role)
+            .bind(&updated_at)
+            .bind(&s_id)
             .execute(&state.pg_pool)
-            .await?;
+            .await;
 
             // 2. Update Scylla
             let _ = state.db.query_unpaged(
                 "UPDATE profiles SET semester = ?, role = ?, updated_at = ? WHERE id = ?",
-                (new_semester.as_deref(), &new_role, &updated_at, &s.id)
+                (&new_semester, &new_role, &updated_at, &s_id)
             ).await;
 
-            // 3. Update profiles_by_role (delete old, insert new if role changed, or just update)
-            if new_role != s.role {
+            // 3. Update profiles_by_role
+            if new_role != s_role {
                 let _ = state.db.query_unpaged(
                     "DELETE FROM profiles_by_role WHERE role = ? AND email = ?",
-                    (&s.role, &s.email)
+                    (&s_role, &s_email)
                 ).await;
             }
             
             // Scylla UPDATE on clustering key is not allowed, so we use DELETE/INSERT if needed, 
             // but semester is not a key in profiles_by_role primary key, so UPDATE works.
             // Wait, profiles_by_role PK is (role, email). So if role changed, we must DELETE/INSERT.
-            let profile = get_profile(state, &s.id).await;
+            let profile = get_profile(state, &s_id).await;
             if let Some(p) = profile {
                 let _ = state.db.query_unpaged(
                     "INSERT INTO profiles_by_role (role, email, id, field_of_study, semester, section, username, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (&new_role, &s.email, &s.id, p.field_of_study, new_semester.as_deref(), p.section, p.username, s.created_at.clone(), updated_at)
+                    (&new_role, &s_email, &s_id, p.field_of_study, &new_semester, p.section, p.username, s_created_at.clone(), updated_at)
                 ).await;
             }
             
-            println!("Maintenance: Updated student {} to semester {} (role: {})", s.email, new_semester.as_deref().unwrap_or("?"), new_role);
+            println!("Maintenance: Updated student {} to semester {} (role: {})", s_email, new_semester.as_deref().unwrap_or("?"), new_role);
         }
     }
 
@@ -3233,22 +3286,48 @@ async fn admin_upload_student_whitelist(
     if reqp.role != "admin" { return err(StatusCode::FORBIDDEN, "Admin access required"); }
 
     let content = String::from_utf8_lossy(&body);
-    let mut count = 0;
+    let mut lines = content.lines();
     
-    // CSV format: email,field,semester,section
-    for line in content.lines().skip(1) { // Skip header
+    let header = match lines.next() {
+        Some(h) => h,
+        None => return err(StatusCode::BAD_REQUEST, "Empty CSV file"),
+    };
+
+    let cols: Vec<String> = header.split(',').map(|s| s.trim().to_lowercase()).collect();
+    
+    let email_idx = cols.iter().position(|c| c.contains("email"));
+    let field_idx = cols.iter().position(|c| c.contains("field") || c.contains("branch") || c.contains("course"));
+    let sem_idx = cols.iter().position(|c| c.contains("semester") || c.contains("sem"));
+    let sec_idx = cols.iter().position(|c| c.contains("section") || c.contains("sec"));
+
+    if email_idx.is_none() || field_idx.is_none() || sem_idx.is_none() || sec_idx.is_none() {
+        return err(StatusCode::BAD_REQUEST, "CSV missing required headers (email, field, semester, section)");
+    }
+
+    let e_idx = email_idx.unwrap();
+    let f_idx = field_idx.unwrap();
+    let sm_idx = sem_idx.unwrap();
+    let sc_idx = sec_idx.unwrap();
+
+    let mut count = 0;
+    for line in lines {
         let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
-        if parts.len() >= 4 {
-            let email = parts[0].to_lowercase();
-            let field = parts[1];
-            let semester = parts[2];
-            let section = parts[3].to_uppercase();
+        if parts.len() > e_idx && parts.len() > f_idx && parts.len() > sm_idx && parts.len() > sc_idx {
+            let email = parts[e_idx].to_lowercase();
+            let raw_field = parts[f_idx];
+            let semester = parts[sm_idx];
+            let section = parts[sc_idx].to_uppercase();
             
+            let field = normalize_branch(raw_field);
+            if !valid_branches().contains(field.as_str()) {
+                continue; // Skip invalid branches or handle as error
+            }
+
             let _ = sqlx::query(
                 "INSERT INTO authorized_students (email, field_of_study, semester, section) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO UPDATE SET field_of_study=$2, semester=$3, section=$4"
             )
             .bind(&email)
-            .bind(field)
+            .bind(&field)
             .bind(semester)
             .bind(&section)
             .execute(&state.pg_pool).await;
@@ -3262,7 +3341,7 @@ async fn admin_upload_student_whitelist(
         }
     }
     
-    ok(json!({"success": true, "message": format!("Uploaded {} students to whitelist", count)}))
+    ok(json!({"success": true, "message": format!("Auto-extracted and uploaded {} students to whitelist", count)}))
 }
 
 async fn admin_upload_teacher_whitelist(

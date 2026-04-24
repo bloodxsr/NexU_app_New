@@ -232,7 +232,8 @@ export default function TeacherAttendance() {
                         <div className="form-group">
                             <label>Date</label>
                             <input 
-                                type="date" 
+                                type="text" 
+                                placeholder="YYYY-MM-DD"
                                 value={editDate} 
                                 onChange={e => setEditDate(e.target.value)} 
                                 required 

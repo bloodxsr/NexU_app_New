@@ -61,10 +61,10 @@ export const authApi = {
     return { session: data.session ?? null };
   },
 
-  async signUp({ email, username, password, role, fieldOfStudy, semester, section }) {
+  async signUp({ email, username, password, role }) {
     const data = await apiFetch('/api/auth/signup', {
       method: 'POST',
-      body: JSON.stringify({ email, username, password, role, fieldOfStudy, semester, section }),
+      body: JSON.stringify({ email, username, password, role }),
     });
 
     const token = data?.session?.token;

@@ -21,26 +21,47 @@ export default function TeacherUpload() {
     const [message, setMessage] = useState({ text: '', type: '' });
 
 
+    const [accessData, setAccessData] = useState(null);
+    const [allowedFields, setAllowedFields] = useState([]);
+    const [allowedSemesters, setAllowedSemesters] = useState([]);
+    const [allowedSections, setAllowedSections] = useState([]);
+
     useEffect(() => {
-        // Fetch allowed subjects for this teacher (based on their access)
-        async function fetchSubjects() {
+        async function fetchAccess() {
             if (!user) return;
             try {
-                const access = await profileApi.getMyTeacherAccess();
-                // Flatten all subjects from allowed_classes
-                const subjectsSet = new Set();
-                (access.allowed_classes || []).forEach(cls => {
-                    (cls.subjects || []).forEach(subj => subjectsSet.add(subj));
-                });
-                const subjectsArr = Array.from(subjectsSet);
-                setAllowedSubjects(subjectsArr);
-                if (subjectsArr.length > 0) setSubject(subjectsArr[0]);
+                const data = await profileApi.getMyTeacherAccess();
+                setAccessData(data);
+                
+                const subjects = [...new Set((data.subject_access || []).map(a => a.subject))].sort();
+                setAllowedSubjects(subjects);
+                if (subjects.length > 0) {
+                    setSubject(subjects[0]);
+                }
             } catch (err) {
-                setAllowedSubjects([]);
+                console.error("Failed to fetch teacher access", err);
             }
         }
-        fetchSubjects();
+        fetchAccess();
     }, [user]);
+
+    useEffect(() => {
+        if (!accessData || !subject) return;
+        
+        const filtered = (accessData.subject_access || []).filter(a => a.subject === subject);
+        
+        const fields = [...new Set(filtered.map(a => a.field_of_study))].sort();
+        setAllowedFields(fields);
+        if (fields.length > 0 && !fields.includes(field)) setField(fields[0]);
+
+        const sems = [...new Set(filtered.map(a => a.semester))].sort();
+        setAllowedSemesters(sems);
+        if (sems.length > 0 && !sems.includes(semester)) setSemester(sems[0]);
+
+        const secs = [...new Set(filtered.map(a => a.section))].sort();
+        setAllowedSections(secs);
+        if (secs.length > 0 && !secs.includes(section)) setSection(secs[0]);
+    }, [accessData, subject]);
 
     if (authLoading) return <div className="page-container module-page"><div className="page-content module-content">Loading...</div></div>;
     if (!user) return <Navigate to="/login" />;
@@ -157,9 +178,8 @@ export default function TeacherUpload() {
                             <div className="form-group">
                                 <label>Field of Study</label>
                                 <select value={field} onChange={(e) => setField(e.target.value)}>
-                                    <option value="AIML">BTech AIML</option>
-                                    <option value="IIOT">BTech IIOT</option>
-                                    <option value="CSE">BTech CSE</option>
+                                    {allowedFields.length === 0 && <option value="">Select subject first</option>}
+                                    {allowedFields.map(f => <option key={f} value={f}>{f}</option>)}
                                 </select>
                             </div>
                         </div>
@@ -168,23 +188,16 @@ export default function TeacherUpload() {
                             <div className="form-group">
                                 <label>Semester</label>
                                 <select value={semester} onChange={(e) => setSemester(e.target.value)}>
-                                    <option value="1">Semester 1</option>
-                                    <option value="2">Semester 2</option>
-                                    <option value="3">Semester 3</option>
-                                    <option value="4">Semester 4</option>
-                                    <option value="5">Semester 5</option>
-                                    <option value="6">Semester 6</option>
-                                    <option value="7">Semester 7</option>
-                                    <option value="8">Semester 8</option>
+                                    {allowedSemesters.length === 0 && <option value="">-</option>}
+                                    {allowedSemesters.map(s => <option key={s} value={s}>Sem {s}</option>)}
                                 </select>
                             </div>
 
                             <div className="form-group">
                                 <label>Section</label>
                                 <select value={section} onChange={(e) => setSection(e.target.value)}>
-                                    <option value="A">Section A</option>
-                                    <option value="B">Section B</option>
-                                    <option value="C">Section C</option>
+                                    {allowedSections.length === 0 && <option value="">-</option>}
+                                    {allowedSections.map(s => <option key={s} value={s}>Sec {s}</option>)}
                                 </select>
                             </div>
                         </div>
@@ -193,7 +206,8 @@ export default function TeacherUpload() {
                             <div className="form-group">
                                 <label>Deadline</label>
                                 <input
-                                    type="date"
+                                    type="text"
+                                    placeholder="YYYY-MM-DD"
                                     value={deadline}
                                     onChange={(e) => setDeadline(e.target.value)}
                                     required

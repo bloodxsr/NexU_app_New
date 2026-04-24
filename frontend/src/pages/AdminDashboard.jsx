@@ -5,10 +5,17 @@ import { profileApi } from '../lib/localBase';
 import './Page.css';
 import './AdminDashboard.css';
 
-const BRANCH_OPTIONS = ['AIML', 'IIOT', 'CSE'];
+const BRANCH_OPTIONS = ['AIML', 'IIOT', 'CSE', 'CYBER', 'AIDS', 'CSAM'];
 const SEMESTER_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 const SECTION_OPTIONS = ['A', 'B', 'C'];
-const SUBJECT_OPTIONS = ['Physics', 'Chemistry', 'Maths'];
+const SUBJECT_OPTIONS = [
+    'Electrical Science', 'Applied Mathematics I', 'Engineering Graphics', 'Manufacturing Processes',
+    'Communication Skills', 'Applied Physics I', 'Indian Constitution', 'Engineering Mechanics',
+    'Programming in C', 'Workshop Practice', 'Environmental Science', 'Applied Chemistry',
+    'Human Values and Professional Ethics', 'Applied Physics II', 'Applied Mathematics II',
+    'Probability, Statistics and Linear Algebra', 'Data Structures', 'Critical Reasoning and System Thinking',
+    'Digital Logic Design', 'Universal Human Values', 'Principles of Artificial Intelligence'
+];
 
 const defaultAccessForm = () => ({
     field_of_study: BRANCH_OPTIONS[0],
@@ -43,6 +50,11 @@ export default function AdminDashboard() {
     const [expandedAccessRows, setExpandedAccessRows] = useState({});
     const [whitelistUploading, setWhitelistUploading] = useState({ students: false, teachers: false });
     const [whitelistStatus, setWhitelistStatus] = useState({ students: '', teachers: '' });
+    const [filterBranch, setFilterBranch] = useState('All');
+    const [searchTerm, setSearchTerm] = useState('');
+    const [tempSearch, setTempSearch] = useState('');
+    const [facultySearch, setFacultySearch] = useState('');
+    const [tempFacultySearch, setTempFacultySearch] = useState('');
 
     const loadTeacherAccess = async (teacherId) => {
         try {
@@ -107,8 +119,16 @@ export default function AdminDashboard() {
     if (!user) return <Navigate to="/login" />;
     if (!isAdmin) return <Navigate to="/dashboard" />;
 
-    const students = profiles.filter(p => p.role === 'student');
-    const teachers = profiles.filter(p => p.role === 'teacher');
+    const filteredStudents = profiles
+        .filter(p => p.role === 'student')
+        .filter(s => filterBranch === 'All' || s.field_of_study === filterBranch)
+        .filter(s => {
+            const search = searchTerm.toLowerCase();
+            return !search || 
+                   (s.username || '').toLowerCase().includes(search) || 
+                   (s.email || '').toLowerCase().includes(search) ||
+                   (s.id || '').toLowerCase().includes(search);
+        });
 
     const getAccessForm = (teacherId) => accessForms[teacherId] || defaultAccessForm();
 
@@ -285,7 +305,20 @@ export default function AdminDashboard() {
                     </section>
                     
                     <section className="admin-table-section">
-                        <h2>Registered Faculty ({teachers.length})</h2>
+                        <div className="table-header-flex">
+                            <h2>Registered Faculty ({teachers.length})</h2>
+                            <input 
+                                type="text"
+                                className="admin-filter-select"
+                                style={{ width: '250px' }}
+                                placeholder="Search & press Enter..."
+                                value={tempFacultySearch}
+                                onChange={(e) => setTempFacultySearch(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') setFacultySearch(tempFacultySearch);
+                                }}
+                            />
+                        </div>
                         <table className="admin-table">
                             <thead>
                                 <tr>
@@ -451,7 +484,30 @@ export default function AdminDashboard() {
                     </section>
 
                     <section className="admin-table-section">
-                        <h2>Registered Students ({students.length})</h2>
+                        <div className="table-header-flex">
+                        <h2>Registered Students ({filteredStudents.length})</h2>
+                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <input 
+                                type="text"
+                                className="admin-filter-select"
+                                style={{ width: '250px' }}
+                                placeholder="Search & press Enter..."
+                                value={tempSearch}
+                                onChange={(e) => setTempSearch(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') setSearchTerm(tempSearch);
+                                }}
+                            />
+                            <select 
+                                className="admin-filter-select"
+                                value={filterBranch}
+                                onChange={(e) => setFilterBranch(e.target.value)}
+                            >
+                                <option value="All">All Branches</option>
+                                {BRANCH_OPTIONS.map(b => <option key={b} value={b}>{b}</option>)}
+                            </select>
+                        </div>
+                    </div>
                         <table className="admin-table">
                             <thead>
                                 <tr>
@@ -463,11 +519,11 @@ export default function AdminDashboard() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {students.map(student => (
+                                {filteredStudents.map(student => (
                                     <tr key={student.id}>
                                         <td>
                                             <div className="hover-target">
-                                                {student.username || student.id.substring(0, 8)}
+                                                {student.username || 'No Username'}
                                                 <div className="hover-info">
                                                     <p><strong>ID:</strong> {student.id}</p>
                                                     <p><strong>Branch:</strong> {student.field_of_study || 'N/A'}</p>

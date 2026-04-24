@@ -5,7 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './Page.css';
 import { attendanceApi, profileApi } from '../lib/localBase';
 
-const SUBJECT_OPTIONS = ['Physics', 'Chemistry', 'Maths'];
+const SUBJECT_OPTIONS = [
+    'Electrical Science', 'Applied Mathematics I', 'Engineering Graphics', 'Manufacturing Processes',
+    'Communication Skills', 'Applied Physics I', 'Indian Constitution', 'Engineering Mechanics',
+    'Programming in C', 'Workshop Practice', 'Environmental Science', 'Applied Chemistry',
+    'Human Values and Professional Ethics', 'Applied Physics II', 'Applied Mathematics II',
+    'Probability, Statistics and Linear Algebra', 'Data Structures', 'Critical Reasoning and System Thinking',
+    'Digital Logic Design', 'Universal Human Values', 'Principles of Artificial Intelligence'
+];
 const TEACHER_MODE = {
     SUBJECT: 'subject',
     HOMEROOM: 'homeroom',
@@ -93,12 +100,13 @@ const buildSubjectAverages = (records, baseSubjects = SUBJECT_OPTIONS) => {
 };
 
 export default function Attendance() {
-    const { user, profile, profileError, loading: authLoading, isTeacher, isStudent } = useAuth();
+    const { user, profile, profileError, loading: authLoading, isTeacher, isStudent, isAdmin } = useAuth();
     const [selectedStudents, setSelectedStudents] = useState({});
     const [selectedField, setSelectedField] = useState('ALL');
     const [selectedSemester, setSelectedSemester] = useState('ALL');
     const [selectedSection, setSelectedSection] = useState('ALL');
     const [studentSearch, setStudentSearch] = useState('');
+    const [tempSearch, setTempSearch] = useState('');
     const [teacherMode, setTeacherMode] = useState(TEACHER_MODE.SUBJECT);
     const [teacherSubject, setTeacherSubject] = useState('Physics');
     const [homeRoomSubject, setHomeRoomSubject] = useState('ALL');
@@ -793,9 +801,12 @@ export default function Attendance() {
                     <label>Search Student</label>
                     <input
                         type="search"
-                        value={studentSearch}
-                        onChange={(e) => setStudentSearch(e.target.value)}
-                        placeholder="Search by name, email, id, class..."
+                        value={tempSearch}
+                        onChange={(e) => setTempSearch(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') setStudentSearch(tempSearch);
+                        }}
+                        placeholder="Type name and press Enter to search..."
                         disabled={!hasActiveAssignments}
                     />
                 </div>
@@ -839,7 +850,6 @@ export default function Attendance() {
                         }}
                         disabled={!hasActiveAssignments || subjectOptionsForSelection.length === 0 || teacherMode === TEACHER_MODE.HOMEROOM}
                     >
-                        {subjectOptionsForSelection.length === 0 && <option value="">No subject access</option>}
                         {subjectOptionsForSelection.map((subject) => (
                             <option key={subject} value={subject}>{subject}</option>
                         ))}
@@ -863,7 +873,7 @@ export default function Attendance() {
                         return (
                             <div key={student.id} className="module-list-row attendance-row">
                                 <div>
-                                    <div style={{ fontWeight: 600 }}>{student.email}</div>
+                                    <div style={{ fontWeight: 600 }}>{student.username || 'No Username'} ({student.email})</div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--color-gray)' }}>
                                         Sem {student.semester || '-'} | Sec {student.section || '-'} | ID: {student.id.split('-')[0]}
                                         {teacherMode === TEACHER_MODE.SUBJECT && !rowCanMark ? ' | View only for this subject' : ''}
@@ -907,7 +917,8 @@ export default function Attendance() {
                         <div className="form-group" style={{ marginBottom: 0 }}>
                             <label>From Date</label>
                             <input
-                                type="date"
+                                type="text"
+                                placeholder="YYYY-MM-DD"
                                 value={exportFromDate}
                                 onChange={(e) => setExportFromDate(e.target.value)}
                             />
@@ -915,7 +926,8 @@ export default function Attendance() {
                         <div className="form-group" style={{ marginBottom: 0 }}>
                             <label>To Date</label>
                             <input
-                                type="date"
+                                type="text"
+                                placeholder="YYYY-MM-DD"
                                 value={exportToDate}
                                 onChange={(e) => setExportToDate(e.target.value)}
                             />

@@ -13,9 +13,6 @@ export default function Auth() {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [role, setRole] = useState('student');
-    const [fieldOfStudy, setFieldOfStudy] = useState('AIML');
-    const [semester, setSemester] = useState('1');
-    const [section, setSection] = useState('A');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -36,10 +33,7 @@ export default function Auth() {
                     email,
                     username,
                     password,
-                    role,
-                    role === 'student' ? fieldOfStudy : null,
-                    role === 'student' ? semester : null,
-                    role === 'student' ? section : null,
+                    role
                 );
             }
 
@@ -147,51 +141,6 @@ export default function Auth() {
                                         </button>
                                     </div>
                                 </div>
-
-                                {role === 'student' && (
-                                    <>
-                                        <div className="form-group">
-                                            <label>Field of Study</label>
-                                            <select
-                                                value={fieldOfStudy}
-                                                onChange={(e) => setFieldOfStudy(e.target.value)}
-                                            >
-                                                <option value="AIML">BTech AIML</option>
-                                                <option value="IIOT">BTech IIOT</option>
-                                                <option value="CSE">BTech CSE</option>
-                                            </select>
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>Semester</label>
-                                            <select
-                                                value={semester}
-                                                onChange={(e) => setSemester(e.target.value)}
-                                            >
-                                                <option value="1">Semester 1</option>
-                                                <option value="2">Semester 2</option>
-                                                <option value="3">Semester 3</option>
-                                                <option value="4">Semester 4</option>
-                                                <option value="5">Semester 5</option>
-                                                <option value="6">Semester 6</option>
-                                                <option value="7">Semester 7</option>
-                                                <option value="8">Semester 8</option>
-                                            </select>
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label>Section</label>
-                                            <select
-                                                value={section}
-                                                onChange={(e) => setSection(e.target.value)}
-                                            >
-                                                <option value="A">Section A</option>
-                                                <option value="B">Section B</option>
-                                                <option value="C">Section C</option>
-                                            </select>
-                                        </div>
-                                    </>
-                                )}
                             </>
                         )}
 
