@@ -168,6 +168,22 @@ export const profileApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  async uploadStudentWhitelist(csvText) {
+    await apiFetch('/api/admin/whitelist/students', {
+      method: 'POST',
+      body: csvText,
+      headers: { 'Content-Type': 'text/csv' },
+    });
+  },
+
+  async uploadTeacherWhitelist(csvText) {
+    await apiFetch('/api/admin/whitelist/teachers', {
+      method: 'POST',
+      body: csvText,
+      headers: { 'Content-Type': 'text/csv' },
+    });
+  },
 };
 
 export const teacherAttendanceApi = {

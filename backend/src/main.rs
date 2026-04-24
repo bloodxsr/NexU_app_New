@@ -1,3 +1,4 @@
+use anyhow::Context;
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -6,6 +7,7 @@ use axum::{
     routing::{delete, get, patch, post, put},
     Json, Router,
 };
+
 use aws_config::BehaviorVersion;
 use aws_credential_types::Credentials;
 use aws_sdk_s3::{config::Region, primitives::ByteStream, Client as S3Client};
@@ -21,19 +23,17 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     net::SocketAddr,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration as StdDuration,
 };
+use chrono::Datelike;
 use tokio::fs;
 use tower_http::services::ServeDir;
 
-const SESSION_TTL_HOURS: i64 = 24 * 14;
-const MAX_AUTH_ATTEMPTS: u32 = 25;
-const AUTH_WINDOW_SECS: i64 = 60 * 15;
 #[allow(dead_code)]
 const MAX_FILE_DATA_URL_LEN: usize = 12 * 1024 * 1024;
 #[allow(dead_code)]
 const MAX_RESOURCE_DATA_URL_LEN: usize = 16 * 1024 * 1024;
-const MAX_API_BODY_BYTES: usize = 20 * 1024 * 1024;
 const RESOURCE_UPLOADS_PREFIX: &str = "/uploads/resources/";
 
 #[derive(Clone)]
@@ -60,6 +60,9 @@ struct AppState {
     meili_api_key: Option<String>,
     meili_resources_index: String,
     meili_students_index: String,
+    session_ttl_hours: i64,
+    max_auth_attempts: u32,
+    auth_window_secs: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, FromRow)]
@@ -136,117 +139,19 @@ struct Profile {
 }
 
 #[tokio::main]
-async fn main() {
+async fn main() -> anyhow::Result<()> {
     let port = std::env::var("PORT")
         .ok()
         .and_then(|v| v.parse::<u16>().ok())
         .unwrap_or(3001);
-    let root = std::env::current_dir().expect("cwd");
-    let data_dir = root.join("data");
-    let uploads_dir = data_dir.join("uploads");
-    let resource_uploads_dir = uploads_dir.join("resources");
-    std::fs::create_dir_all(&resource_uploads_dir).expect("create dirs");
+    let (uploads_dir, resource_uploads_dir) = init_directories().await?;
 
-    let minio_endpoint = std::env::var("MINIO_ENDPOINT")
-        .unwrap_or_else(|_| "http://127.0.0.1:9000".to_string())
-        .trim()
-        .to_string();
-    let minio_access_key = std::env::var("MINIO_ACCESS_KEY")
-        .unwrap_or_else(|_| "nexu_admin".to_string())
-        .trim()
-        .to_string();
-    let minio_secret_key = std::env::var("MINIO_SECRET_KEY")
-        .unwrap_or_else(|_| "nexu_secret_123".to_string())
-        .trim()
-        .to_string();
-    let bucket_name = std::env::var("MINIO_BUCKET")
-        .unwrap_or_else(|_| "nexu-resources".to_string())
-        .trim()
-        .to_string();
-    let region = Region::new(std::env::var("MINIO_REGION").unwrap_or_else(|_| "us-east-1".to_string()));
-    let shared_config = aws_config::defaults(BehaviorVersion::latest())
-        .region(region.clone())
-        .credentials_provider(Credentials::new(
-            minio_access_key,
-            minio_secret_key,
-            None,
-            None,
-            "nexu-minio",
-        ))
-        .load()
-        .await;
-    let s3_config = aws_sdk_s3::config::Builder::from(&shared_config)
-        .endpoint_url(minio_endpoint)
-        .region(region)
-        .force_path_style(true)
-        .build();
-    let s3_client = S3Client::from_conf(s3_config);
-    if let Err(err_msg) = ensure_bucket_exists(&s3_client, &bucket_name).await {
-        eprintln!("warning: failed to ensure bucket `{}`: {}", bucket_name, err_msg);
-    }
-    if let Err(err_msg) =
-        migrate_local_resource_uploads(&s3_client, &bucket_name, &resource_uploads_dir).await
-    {
-        eprintln!("warning: failed to migrate local uploads to S3: {}", err_msg);
-    }
+    let (s3_client, bucket_name) = init_s3(&resource_uploads_dir).await?;
 
-    let meili_url = std::env::var("MEILI_URL")
-        .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty());
-    let meili_api_key = std::env::var("MEILI_MASTER_KEY")
-        .ok()
-        .filter(|value| !value.trim().is_empty());
-    let meili_resources_index = std::env::var("MEILI_INDEX_RESOURCES")
-        .unwrap_or_else(|_| "resources".to_string())
-        .trim()
-        .to_string();
-    let meili_students_index = std::env::var("MEILI_INDEX_STUDENTS")
-        .unwrap_or_else(|_| "students".to_string())
-        .trim()
-        .to_string();
-    let bucket_name = if bucket_name.is_empty() {
-        "nexu-resources".to_string()
-    } else {
-        bucket_name
-    };
-    let meili_resources_index = if meili_resources_index.is_empty() {
-        "resources".to_string()
-    } else {
-        meili_resources_index
-    };
-    let meili_students_index = if meili_students_index.is_empty() {
-        "students".to_string()
-    } else {
-        meili_students_index
-    };
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://nexu_admin:nexu_secret_123@127.0.0.1:5432/nexu".to_string());
-    let pg_pool = PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url)
-        .await
-        .expect("connect postgres");
-    migrate_postgres(&pg_pool).await;
+    let (meili_url, meili_api_key, meili_resources_index, meili_students_index) = init_meilisearch().await?;
+    let pg_pool = init_postgres().await?;
 
-    let uri = std::env::var("SCYLLA_URI").unwrap_or_else(|_| "127.0.0.1:9042".to_string());
-    let mut builder = SessionBuilder::new();
-    for node in uri.split(',') {
-        builder = builder.known_node(node.trim());
-    }
-    let session = builder
-        .build()
-        .await
-        .expect("scylla build");
-    
-    let db = Arc::new(session);
-    migrate(&db).await;
-    if let Err(err_msg) = sync_relational_data_from_scylla_to_postgres(&db, &pg_pool).await {
-        eprintln!(
-            "warning: failed to sync relational bootstrap data from scylla to postgres: {}",
-            err_msg
-        );
-    }
+    let db = init_scylla(&pg_pool).await?;
 
     let get_profile_stmt = db.prepare("SELECT id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details FROM profiles WHERE id=?").await.expect("prepare profile query");
     let session_user_stmt = db.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash=?").await.expect("prepare session query");
@@ -304,10 +209,25 @@ async fn main() {
         meili_api_key,
         meili_resources_index,
         meili_students_index,
+        session_ttl_hours: std::env::var("SESSION_TTL_HOURS").ok().and_then(|v| v.parse().ok()).unwrap_or(336), // 24 * 14
+        max_auth_attempts: std::env::var("MAX_AUTH_ATTEMPTS").ok().and_then(|v| v.parse().ok()).unwrap_or(25),
+        auth_window_secs: std::env::var("AUTH_WINDOW_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(900), // 60 * 15
     };
     if let Err(err_msg) = sync_students_index_from_postgres(&state).await {
         eprintln!("warning: failed to bootstrap student search index: {}", err_msg);
     }
+
+    // Spawn maintenance loop
+    let maintenance_state = state.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(StdDuration::from_secs(86400)); // 24 hours
+        loop {
+            interval.tick().await;
+            if let Err(e) = perform_student_maintenance(&maintenance_state).await {
+                eprintln!("Maintenance error: {}", e);
+            }
+        }
+    });
 
     let api = Router::new()
         .route("/auth/signup", post(auth_signup))
@@ -342,6 +262,8 @@ async fn main() {
         )
         .route("/resources", get(list_resources).post(create_resource))
         .route("/uploads/resources", put(upload_resource_pdf))
+        .route("/admin/whitelist/students", post(admin_upload_student_whitelist))
+        .route("/admin/whitelist/teachers", post(admin_upload_teacher_whitelist))
         .route("/submissions", post(create_submission))
         .route(
             "/assignments",
@@ -361,8 +283,14 @@ async fn main() {
             "/channels/:id/messages",
             get(list_messages).post(post_message),
         )
-        .route("/matrix/register", post(matrix_register))
-        .layer(DefaultBodyLimit::max(MAX_API_BODY_BYTES));
+        .route("/matrix/register", post(matrix_register));
+    let max_api_body_bytes: usize = std::env::var("MAX_API_BODY_BYTES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20 * 1024 * 1024);
+
+    let api = api
+        .layer(DefaultBodyLimit::max(max_api_body_bytes));
 
     let app = Router::new()
         .nest("/api", api)
@@ -375,6 +303,7 @@ async fn main() {
     println!("Nexu Rust server running on http://{}", addr);
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind");
     axum::serve(listener, app).await.expect("serve");
+    Ok(())
 }
 
 fn now_iso() -> String {
@@ -414,7 +343,9 @@ async fn migrate(session: &Arc<Session>) {
         "CREATE TABLE IF NOT EXISTS teacher_subject_access (teacher_id text, field_of_study text, semester text, section text, subject text, updated_by text, updated_at text, PRIMARY KEY (teacher_id, field_of_study, semester, section, subject))",
         "CREATE TABLE IF NOT EXISTS class_home_teacher (field_of_study text, semester text, section text, teacher_id text, updated_by text, updated_at text, PRIMARY KEY ((field_of_study, semester, section)))",
         "CREATE TABLE IF NOT EXISTS home_classes_by_teacher (teacher_id text, field_of_study text, semester text, section text, updated_by text, updated_at text, PRIMARY KEY (teacher_id, field_of_study, semester, section))",
-        "CREATE TABLE IF NOT EXISTS notifications (partition text, created_at text, id text, title text, body text, file_url text, author_id text, author_name text, PRIMARY KEY (partition, created_at)) WITH CLUSTERING ORDER BY (created_at DESC)"
+        "CREATE TABLE IF NOT EXISTS notifications (partition text, created_at text, id text, title text, body text, file_url text, author_id text, author_name text, PRIMARY KEY (partition, created_at)) WITH CLUSTERING ORDER BY (created_at DESC)",
+        "CREATE TABLE IF NOT EXISTS authorized_students (email text PRIMARY KEY, field_of_study text, semester text, section text)",
+        "CREATE TABLE IF NOT EXISTS authorized_teachers (email text PRIMARY KEY)"
     ];
 
     for t in tables {
@@ -484,6 +415,19 @@ async fn migrate_postgres(pg_pool: &PgPool) {
             updated_by TEXT,
             updated_at TEXT NOT NULL,
             PRIMARY KEY (field_of_study, semester, section)
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS authorized_students (
+            email TEXT PRIMARY KEY,
+            field_of_study TEXT NOT NULL,
+            semester TEXT NOT NULL,
+            section TEXT NOT NULL
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS authorized_teachers (
+            email TEXT PRIMARY KEY
         )
         "#,
     ];
@@ -694,7 +638,19 @@ async fn sync_relational_data_from_scylla_to_postgres(
 }
 
 fn err(code: StatusCode, message: &str) -> (StatusCode, Json<Value>) {
-    (code, Json(json!({"error": message})))
+    (code, Json(json!({
+        "success": false,
+        "data": null,
+        "error": message
+    })))
+}
+fn internal_err<E: std::fmt::Display>(error: E) -> (StatusCode, Json<Value>) {
+    eprintln!("Internal Error: {}", error);
+    (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+        "success": false,
+        "data": null,
+        "error": "Internal server error occurred"
+    })))
 }
 fn ok(data: Value) -> (StatusCode, Json<Value>) {
     (StatusCode::OK, Json(data))
@@ -702,7 +658,9 @@ fn ok(data: Value) -> (StatusCode, Json<Value>) {
 
 #[allow(dead_code)]
 fn is_iso_date_only(v: &str) -> bool {
-    Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap().is_match(v)
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap())
+        .is_match(v)
 }
 
 fn valid_branches() -> HashSet<&'static str> { HashSet::from(["AIML", "IIOT", "CSE"]) }
@@ -797,13 +755,13 @@ fn auth_rate_limit(state: &AppState, key: String) -> bool {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     };
-    map.retain(|_, v| v.first_ts > now - AUTH_WINDOW_SECS);
+    map.retain(|_, v| v.first_ts > now - state.auth_window_secs);
     let entry = map.entry(key).or_insert(AttemptState { count: 0, first_ts: now });
-    if now - entry.first_ts > AUTH_WINDOW_SECS {
+    if now - entry.first_ts > state.auth_window_secs {
         *entry = AttemptState { count: 1, first_ts: now };
         return true;
     }
-    if entry.count >= MAX_AUTH_ATTEMPTS { return false; }
+    if entry.count >= state.max_auth_attempts { return false; }
     entry.count += 1;
     true
 }
@@ -1158,9 +1116,37 @@ async fn auth_signup(
         return err(StatusCode::CONFLICT, "User already registered");
     }
     
+
     let user_id = new_id();
     let created = now_iso();
     let role_norm = if role == "admin" { "admin" } else if role == "teacher" { "teacher" } else { "student" };
+    
+    // Whitelist check
+    if role_norm != "admin" {
+        if role_norm == "student" {
+            let auth_res = match sqlx::query("SELECT email FROM authorized_students WHERE email = $1")
+                .bind(&email)
+                .fetch_optional(&state.pg_pool)
+                .await {
+                    Ok(v) => v,
+                    Err(e) => return internal_err(e),
+                };
+            if auth_res.is_none() {
+                return err(StatusCode::FORBIDDEN, "Your email is not in the authorized student list. Please contact administration.");
+            }
+        } else if role_norm == "teacher" {
+            let auth_res = match sqlx::query("SELECT email FROM authorized_teachers WHERE email = $1")
+                .bind(&email)
+                .fetch_optional(&state.pg_pool)
+                .await {
+                    Ok(v) => v,
+                    Err(e) => return internal_err(e),
+                };
+            if auth_res.is_none() {
+                return err(StatusCode::FORBIDDEN, "Your email is not in the authorized teacher list. Please contact administration.");
+            }
+        }
+    }
     if role_norm == "student" && (!valid_branches().contains(field) || !valid_semesters().contains(semester) || !valid_sections().contains(section.as_str())) {
         return err(StatusCode::BAD_REQUEST, "Invalid enrollment data");
     }
@@ -1197,7 +1183,7 @@ async fn auth_signup(
         if msg.to_lowercase().contains("unique") {
             return err(StatusCode::CONFLICT, "User already registered");
         }
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &msg);
+        return internal_err(e);
     }
     if let Err(e) = sqlx::query(
         "INSERT INTO profiles (id, email, username, role, field_of_study, semester, section, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
@@ -1214,7 +1200,7 @@ async fn auth_signup(
     .execute(&state.pg_pool)
     .await
     {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+        return internal_err(e);
     }
 
     // Keep Scylla writes for compatibility while PostgreSQL is source-of-truth for relational reads.
@@ -1245,7 +1231,7 @@ async fn auth_signup(
     let mut token_bytes = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut token_bytes);
     let token = hex::encode(token_bytes);
-    let expires = (Utc::now() + Duration::hours(SESSION_TTL_HOURS)).to_rfc3339();
+    let expires = (Utc::now() + Duration::hours(state.session_ttl_hours)).to_rfc3339();
     let thash = token_hash(&token);
     let session_id = new_id();
     
@@ -1306,7 +1292,7 @@ async fn auth_signin(
     .await
     {
         Ok(v) => v,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => return internal_err(e),
     };
     let Some(row) = user_row else { return err(StatusCode::UNAUTHORIZED, "Invalid login credentials"); };
     let id: String = match row.try_get("id") {
@@ -1335,7 +1321,7 @@ async fn auth_signin(
     let mut token_bytes = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut token_bytes);
     let token = hex::encode(token_bytes);
-    let expires = (Utc::now() + Duration::hours(SESSION_TTL_HOURS)).to_rfc3339();
+    let expires = (Utc::now() + Duration::hours(state.session_ttl_hours)).to_rfc3339();
     let thash = token_hash(&token);
     let session_id = new_id();
     let created = now_iso();
@@ -1379,6 +1365,9 @@ async fn list_students(
         .get("q")
         .map(|value| value.trim().to_lowercase())
         .unwrap_or_default();
+    let page: i64 = q.get("page").and_then(|v| v.parse().ok()).unwrap_or(1);
+    let page_size: i64 = q.get("page_size").and_then(|v| v.parse().ok()).unwrap_or(20);
+    let offset = (page - 1) * page_size;
 
     let subject_access = match fetch_teacher_subject_access(&state, &u.id).await {
         Ok(v) => v,
@@ -1386,7 +1375,7 @@ async fn list_students(
     };
     let home_classes = match fetch_teacher_home_classes(&state, &u.id).await {
         Ok(v) => v,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        Err(e) => return internal_err(e),
     };
     let (allowed_class_keys, _allowed_class_subject_keys, _home_class_keys, _allowed_classes) =
         build_teacher_access_summary(&subject_access, &home_classes);
@@ -1416,13 +1405,15 @@ async fn list_students(
 
     if candidates.is_empty() {
         let rows = match sqlx::query(
-            "SELECT id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details FROM profiles WHERE role='student'",
+            "SELECT id, email, username, role, field_of_study, semester, section, rfid_uid, about_me, degrees, resume_url, payout_details FROM profiles WHERE role='student' LIMIT $1 OFFSET $2",
         )
+        .bind(page_size)
+        .bind(offset)
         .fetch_all(&state.pg_pool)
         .await
         {
             Ok(v) => v,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+            Err(e) => return internal_err(e),
         };
         for row in rows {
             let profile = Profile {
@@ -1537,7 +1528,7 @@ async fn profile_link_rfid(
         if msg.to_lowercase().contains("unique") {
             return err(StatusCode::CONFLICT, "RFID UID is already linked to another user");
         }
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &msg);
+        return internal_err(e);
     }
 
     let _ = state.db.query_unpaged("INSERT INTO profiles_by_rfid (rfid_uid, id, role) VALUES (?, ?, ?)", (&rfid, &id, &target_profile.role)).await;
@@ -1642,7 +1633,7 @@ async fn list_all_profiles(
     .await
     {
         Ok(v) => v,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => return internal_err(e),
     };
 
     let mut data = Vec::new();
@@ -1730,7 +1721,7 @@ async fn teacher_my_access(
 
     match build_teacher_access_payload(&state, &u.id).await {
         Ok(data) => ok(json!({"data": data})),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        Err(e) => internal_err(e),
     }
 }
 
@@ -1758,7 +1749,7 @@ async fn admin_get_teacher_access(
 
     match build_teacher_access_payload(&state, &teacher_id).await {
         Ok(data) => ok(json!({"data": data})),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        Err(e) => internal_err(e),
     }
 }
 
@@ -1822,7 +1813,7 @@ async fn admin_add_teacher_subject_access(
     .execute(&state.pg_pool)
     .await
     {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+        return internal_err(e);
     }
 
     ok(json!({"ok": true}))
@@ -1879,7 +1870,7 @@ async fn admin_remove_teacher_subject_access(
     .execute(&state.pg_pool)
     .await
     {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+        return internal_err(e);
     }
 
     ok(json!({"ok": true}))
@@ -1932,7 +1923,7 @@ async fn admin_assign_home_teacher_class(
     {
         Ok(Some(row)) => row.try_get("teacher_id").ok(),
         Ok(None) => None,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => return internal_err(e),
     };
 
     let updated_at = now_iso();
@@ -1953,7 +1944,7 @@ async fn admin_assign_home_teacher_class(
     .execute(&state.pg_pool)
     .await
     {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+        return internal_err(e);
     }
 
     ok(json!({"ok": true}))
@@ -2006,7 +1997,7 @@ async fn admin_remove_home_teacher_class(
     {
         Ok(Some(row)) => row.try_get("teacher_id").ok(),
         Ok(None) => None,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => return internal_err(e),
     };
 
     if assigned_teacher_id.as_deref().is_none() {
@@ -2028,7 +2019,7 @@ async fn admin_remove_home_teacher_class(
     .execute(&state.pg_pool)
     .await
     {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+        return internal_err(e);
     }
 
     ok(json!({"ok": true}))
@@ -2043,7 +2034,7 @@ async fn list_notifications(
     };
     let res = match state.db.execute_unpaged(&state.list_notifications_stmt, ()).await {
         Ok(r) => r,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e))
+        Err(e) => return internal_err(e)
     };
     let mut data = Vec::new();
     if let Some(rows) = res.rows {
@@ -2110,11 +2101,11 @@ async fn attendance_for_student(
 
         let subject_access = match fetch_teacher_subject_access(&state, &u.id).await {
             Ok(v) => v,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            Err(e) => return internal_err(e),
         };
         let home_classes = match fetch_teacher_home_classes(&state, &u.id).await {
             Ok(v) => v,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            Err(e) => return internal_err(e),
         };
         let (_class_keys, class_subject_keys, home_class_keys, _allowed_classes) =
             build_teacher_access_summary(&subject_access, &home_classes);
@@ -2143,7 +2134,7 @@ async fn attendance_for_student(
     let res = if subject == "ALL" {
         match state.db.execute_unpaged(&state.attendance_by_student_stmt, (&student_id,)).await {
             Ok(r) => r,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
+            Err(e) => return internal_err(e),
         }
     } else {
         match state.db.query_unpaged(
@@ -2151,7 +2142,7 @@ async fn attendance_for_student(
             (&student_id, &subject),
         ).await {
             Ok(r) => r,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e)),
+            Err(e) => return internal_err(e),
         }
     };
 
@@ -2203,11 +2194,11 @@ async fn attendance_upsert(
     let teacher_subject_keys = if reqp.role == "teacher" {
         let subject_access = match fetch_teacher_subject_access(&state, &u.id).await {
             Ok(v) => v,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            Err(e) => return internal_err(e),
         };
         let home_classes = match fetch_teacher_home_classes(&state, &u.id).await {
             Ok(v) => v,
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+            Err(e) => return internal_err(e),
         };
         let (_class_keys, class_subject_keys, _home_class_keys, _allowed_classes) =
             build_teacher_access_summary(&subject_access, &home_classes);
@@ -2294,7 +2285,7 @@ async fn attendance_upsert(
             "INSERT INTO attendance (student_id, subject, date, id, status, marked_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (&student_id, &subject, &date, &id, &status, &marked_by, &now, &now),
         ).await {
-            return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+            return internal_err(e);
         }
     }
 
@@ -2321,7 +2312,7 @@ async fn teacher_attendance_rfid_log(
             Err(_) => return err(StatusCode::NOT_FOUND, "Unregistered Tag"),
         },
         Ok(None) => return err(StatusCode::NOT_FOUND, "Unregistered Tag"),
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        Err(e) => return internal_err(e),
     };
     let created_at = now_iso();
     let _ = state.db.query_unpaged("INSERT INTO teacher_attendance (teacher_id, date, status, updated_by, created_at, updated_at) VALUES (?, ?, 'present', 'hardware', ?, ?)", (&teacher_id, &date, &created_at, &created_at)).await;
@@ -2348,7 +2339,7 @@ async fn teacher_attendance_get(
     
     let res = match state.db.query_unpaged("SELECT teacher_id, date, status, updated_by, created_at, updated_at FROM teacher_attendance WHERE teacher_id=?", (&tid.to_string(),)).await {
         Ok(r) => r,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e))
+        Err(e) => return internal_err(e)
     };
     
     let mut data = Vec::new();
@@ -2811,7 +2802,7 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
     let data = if search_term.is_empty() {
         match fetch_resources_for_class(&state, &field, &semester, &section).await {
             Ok(items) => items,
-            Err(error_msg) => return err(StatusCode::INTERNAL_SERVER_ERROR, &error_msg),
+            Err(error_msg) => return internal_err(error_msg),
         }
     } else if state.meili_url.is_some() {
         match search_resources_in_meili(&state, &field, &semester, &section, &search_term).await {
@@ -2821,7 +2812,7 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
                     .into_iter()
                     .filter(|item| resource_matches_search_query(item, &search_term))
                     .collect(),
-                Err(db_error_msg) => return err(StatusCode::INTERNAL_SERVER_ERROR, &db_error_msg),
+                Err(db_error_msg) => return internal_err(db_error_msg),
             },
             Err(error_msg) => {
                 eprintln!("warning: meilisearch unavailable, using db fallback: {}", error_msg);
@@ -2830,7 +2821,7 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
                         .into_iter()
                         .filter(|item| resource_matches_search_query(item, &search_term))
                         .collect(),
-                    Err(db_error_msg) => return err(StatusCode::INTERNAL_SERVER_ERROR, &db_error_msg),
+                    Err(db_error_msg) => return internal_err(db_error_msg),
                 }
             }
         }
@@ -2840,7 +2831,7 @@ async fn list_resources(State(state): State<AppState>, headers: HeaderMap, Query
                 .into_iter()
                 .filter(|item| resource_matches_search_query(item, &search_term))
                 .collect(),
-            Err(error_msg) => return err(StatusCode::INTERNAL_SERVER_ERROR, &error_msg),
+            Err(error_msg) => return internal_err(error_msg),
         }
     };
 
@@ -2875,13 +2866,12 @@ async fn create_resource(State(state): State<AppState>, headers: HeaderMap, Json
     if p.role == "teacher" {
         let subject_access = fetch_teacher_subject_access(&state, &u.id).await.unwrap_or_default();
         let home_classes = fetch_teacher_home_classes(&state, &u.id).await.unwrap_or_default();
-        let (_class_keys, class_subject_keys, home_class_keys, _) = build_teacher_access_summary(&subject_access, &home_classes);
+        let (_class_keys, class_subject_keys, _home_class_keys, _) = build_teacher_access_summary(&subject_access, &home_classes);
 
-        let is_home = home_class_keys.contains(&class_key(&body.field_of_study, &body.semester, &body.section));
         let teaches_subj = class_subject_keys.contains(&class_subject_key(&body.field_of_study, &body.semester, &body.section, &body.subject));
         
-        if !is_home && !teaches_subj {
-            return err(StatusCode::FORBIDDEN, "You do not have access to upload for this subject/class");
+        if !teaches_subj {
+            return err(StatusCode::FORBIDDEN, "You do not have access to upload resources for this subject");
         }
     }
 
@@ -2928,7 +2918,7 @@ async fn create_resource(State(state): State<AppState>, headers: HeaderMap, Json
         &state.insert_resource_stmt,
         (&body.field_of_study, &body.semester, &body.section, &created_at, &id, &body.title, &body.file_url, &body.rtype, &u.id, &deadline_val, &body.subject),
     ).await {
-        return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{}", e));
+        return internal_err(e);
     }
 
     let indexed = Resource {
@@ -3007,10 +2997,7 @@ async fn upload_resource_pdf(
     )
     .await
     {
-        return err(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            &format!("failed to upload object: {}", upload_err),
-        );
+        return internal_err(upload_err);
     }
 
     ok(json!({"file_url": format!("{}{}", RESOURCE_UPLOADS_PREFIX, stored_name)}))
@@ -3074,7 +3061,7 @@ async fn get_resource_file(
 
     err(StatusCode::NOT_FOUND, "File not found").into_response()
 }
-async fn create_submission(State(_state): State<AppState>, _headers: HeaderMap, Json(_body): Json<Value>) -> impl IntoResponse { ok(json!({"ok": true})) }
+async fn create_submission(State(_state): State<AppState>, _headers: HeaderMap, Json(_body): Json<Value>) -> impl IntoResponse { err(StatusCode::NOT_IMPLEMENTED, "Submission system not yet implemented") }
 async fn list_assignments(State(_state): State<AppState>, _headers: HeaderMap) -> impl IntoResponse { ok(json!({"data": []})) }
 async fn create_assignment(State(_state): State<AppState>, _headers: HeaderMap, Json(_body): Json<Value>) -> impl IntoResponse { ok(json!({"ok": true})) }
 async fn update_assignment(State(_state): State<AppState>, _headers: HeaderMap, Path(_id): Path<String>, Json(_body): Json<Value>) -> impl IntoResponse { ok(json!({"ok": true})) }
@@ -3083,4 +3070,233 @@ async fn create_schedule(State(_state): State<AppState>, _headers: HeaderMap, Js
 async fn delete_schedule(State(_state): State<AppState>, _headers: HeaderMap, Path(_id): Path<String>) -> impl IntoResponse { ok(json!({"ok": true})) }
 async fn list_channels(State(_state): State<AppState>, _headers: HeaderMap) -> impl IntoResponse { ok(json!({"data": []})) }
 async fn list_messages(State(_state): State<AppState>, _headers: HeaderMap, Path(_id): Path<String>) -> impl IntoResponse { ok(json!({"data": []})) }
-async fn post_message(State(_state): State<AppState>, _headers: HeaderMap, Path(_id): Path<String>, Json(_body): Json<Value>) -> impl IntoResponse { ok(json!({"ok": true})) }
+async fn post_message(State(_state): State<AppState>, _headers: HeaderMap, Path(_id): Path<String>, Json(_body): Json<Value>) -> impl IntoResponse { err(StatusCode::NOT_IMPLEMENTED, "Messaging system not yet implemented") }
+
+async fn init_directories() -> anyhow::Result<(PathBuf, PathBuf)> {
+    let root = std::env::current_dir().context("failed to get current directory")?;
+    let data_dir = root.join("data");
+    let uploads_dir = data_dir.join("uploads");
+    let resource_uploads_dir = uploads_dir.join("resources");
+    std::fs::create_dir_all(&resource_uploads_dir).context("failed to create resource uploads directory")?;
+    Ok((uploads_dir, resource_uploads_dir))
+}
+
+async fn init_s3(resource_uploads_dir: &PathBuf) -> anyhow::Result<(S3Client, String)> {
+    let minio_endpoint = std::env::var("MINIO_ENDPOINT").unwrap_or_else(|_| "http://127.0.0.1:9000".to_string());
+    let minio_access_key = std::env::var("MINIO_ACCESS_KEY").unwrap_or_else(|_| "nexu_admin".to_string());
+    let minio_secret_key = std::env::var("MINIO_SECRET_KEY").unwrap_or_else(|_| "nexu_secret_123".to_string());
+    let bucket_name = std::env::var("MINIO_BUCKET").unwrap_or_else(|_| "nexu-resources".to_string());
+    let region = Region::new(std::env::var("MINIO_REGION").unwrap_or_else(|_| "us-east-1".to_string()));
+    
+    let shared_config = aws_config::defaults(BehaviorVersion::latest())
+        .region(region.clone())
+        .credentials_provider(Credentials::new(minio_access_key, minio_secret_key, None, None, "nexu-minio"))
+        .load()
+        .await;
+    let s3_config = aws_sdk_s3::config::Builder::from(&shared_config)
+        .endpoint_url(minio_endpoint)
+        .region(region)
+        .force_path_style(true)
+        .build();
+    let s3_client = S3Client::from_conf(s3_config);
+    
+    ensure_bucket_exists(&s3_client, &bucket_name).await.map_err(|e| anyhow::anyhow!(e))?;
+    migrate_local_resource_uploads(&s3_client, &bucket_name, resource_uploads_dir).await.map_err(|e| anyhow::anyhow!(e))?;
+    
+    Ok((s3_client, bucket_name))
+}
+
+async fn init_meilisearch() -> anyhow::Result<(Option<String>, Option<String>, String, String)> {
+    let meili_url = std::env::var("MEILI_URL").ok().map(|v| v.trim().trim_end_matches('/').to_string()).filter(|v| !v.is_empty());
+    let meili_api_key = std::env::var("MEILI_MASTER_KEY").ok().filter(|v| !v.trim().is_empty());
+    let meili_resources_index = std::env::var("MEILI_INDEX_RESOURCES").unwrap_or_else(|_| "resources".to_string());
+    let meili_students_index = std::env::var("MEILI_INDEX_STUDENTS").unwrap_or_else(|_| "students".to_string());
+    
+    if let Some(ref url) = meili_url {
+        let http_client = reqwest::Client::new();
+        ensure_meili_resources_index(&http_client, url, meili_api_key.as_deref(), &meili_resources_index).await.map_err(|e| anyhow::anyhow!(e))?;
+        ensure_meili_students_index(&http_client, url, meili_api_key.as_deref(), &meili_students_index).await.map_err(|e| anyhow::anyhow!(e))?;
+    }
+    
+    Ok((meili_url, meili_api_key, meili_resources_index, meili_students_index))
+}
+
+async fn init_postgres() -> anyhow::Result<PgPool> {
+    let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://nexu_admin:nexu_secret_123@127.0.0.1:5432/nexu".to_string());
+    let pg_pool = PgPoolOptions::new()
+        .max_connections(8)
+        .connect(&database_url)
+        .await
+        .context("failed to connect to postgres")?;
+    migrate_postgres(&pg_pool).await;
+    Ok(pg_pool)
+}
+
+async fn init_scylla(pg_pool: &PgPool) -> anyhow::Result<Arc<Session>> {
+    let uri = std::env::var("SCYLLA_URI").unwrap_or_else(|_| "127.0.0.1:9042".to_string());
+    let mut builder = SessionBuilder::new();
+    for node in uri.split(',') {
+        builder = builder.known_node(node.trim());
+    }
+    let session = builder.build().await.context("failed to build scylla session")?;
+    let db = Arc::new(session);
+    migrate(&db).await;
+    let _ = sync_relational_data_from_scylla_to_postgres(&db, pg_pool).await;
+    Ok(db)
+}
+async fn perform_student_maintenance(state: &AppState) -> anyhow::Result<()> {
+    let now = Utc::now();
+    let current_year = now.year();
+    let current_month = now.month();
+
+    // Fetch all students from Postgres (single source of truth for relational data)
+    let students = sqlx::query!("SELECT id, email, role, semester, created_at FROM profiles WHERE role = 'student'")
+        .fetch_all(&state.pg_pool)
+        .await?;
+
+    for s in students {
+        let enrollment_date = match chrono::DateTime::parse_from_rfc3339(&s.created_at) {
+            Ok(dt) => dt.with_timezone(&Utc),
+            Err(_) => continue,
+        };
+
+        // Calculation: 
+        // Term 1 (Aug-Dec), Term 2 (Jan-June)
+        // Semesters since enrollment = (years_diff * 2) + (current_month >= 8 ? 1 : 0)
+        // Note: Students are assumed to enroll in August (the start of the academic year)
+        let years_diff = current_year - enrollment_date.year();
+        let target_semester_val = (years_diff * 2) + (if current_month >= 8 { 1 } else { 0 });
+
+        let (new_semester, new_role) = if target_semester_val > 8 {
+            (Some("8".to_string()), "graduated".to_string())
+        } else if target_semester_val <= 0 {
+            (Some("1".to_string()), s.role.clone())
+        } else {
+            (Some(target_semester_val.to_string()), s.role.clone())
+        };
+
+        // Update if changed
+        if new_semester.as_deref() != s.semester.as_deref() || new_role != s.role {
+            let updated_at = now_iso();
+            
+            // 1. Update Postgres
+            sqlx::query!(
+                "UPDATE profiles SET semester = $1, role = $2, updated_at = $3 WHERE id = $4",
+                new_semester.as_deref(),
+                new_role,
+                updated_at,
+                s.id
+            )
+            .execute(&state.pg_pool)
+            .await?;
+
+            // 2. Update Scylla
+            let _ = state.db.query_unpaged(
+                "UPDATE profiles SET semester = ?, role = ?, updated_at = ? WHERE id = ?",
+                (new_semester.as_deref(), &new_role, &updated_at, &s.id)
+            ).await;
+
+            // 3. Update profiles_by_role (delete old, insert new if role changed, or just update)
+            if new_role != s.role {
+                let _ = state.db.query_unpaged(
+                    "DELETE FROM profiles_by_role WHERE role = ? AND email = ?",
+                    (&s.role, &s.email)
+                ).await;
+            }
+            
+            // Scylla UPDATE on clustering key is not allowed, so we use DELETE/INSERT if needed, 
+            // but semester is not a key in profiles_by_role primary key, so UPDATE works.
+            // Wait, profiles_by_role PK is (role, email). So if role changed, we must DELETE/INSERT.
+            let profile = get_profile(state, &s.id).await;
+            if let Some(p) = profile {
+                let _ = state.db.query_unpaged(
+                    "INSERT INTO profiles_by_role (role, email, id, field_of_study, semester, section, username, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (&new_role, &s.email, &s.id, p.field_of_study, new_semester.as_deref(), p.section, p.username, s.created_at.clone(), updated_at)
+                ).await;
+            }
+            
+            println!("Maintenance: Updated student {} to semester {} (role: {})", s.email, new_semester.as_deref().unwrap_or("?"), new_role);
+        }
+    }
+
+    Ok(())
+}
+async fn admin_upload_student_whitelist(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let (_, reqp) = match require_auth(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    if reqp.role != "admin" { return err(StatusCode::FORBIDDEN, "Admin access required"); }
+
+    let content = String::from_utf8_lossy(&body);
+    let mut count = 0;
+    
+    // CSV format: email,field,semester,section
+    for line in content.lines().skip(1) { // Skip header
+        let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
+        if parts.len() >= 4 {
+            let email = parts[0].to_lowercase();
+            let field = parts[1];
+            let semester = parts[2];
+            let section = parts[3].to_uppercase();
+            
+            let _ = sqlx::query(
+                "INSERT INTO authorized_students (email, field_of_study, semester, section) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO UPDATE SET field_of_study=$2, semester=$3, section=$4"
+            )
+            .bind(&email)
+            .bind(field)
+            .bind(semester)
+            .bind(&section)
+            .execute(&state.pg_pool).await;
+            
+            let _ = state.db.query_unpaged(
+                "INSERT INTO authorized_students (email, field_of_study, semester, section) VALUES (?, ?, ?, ?)",
+                (email, field, semester, section)
+            ).await;
+            
+            count += 1;
+        }
+    }
+    
+    ok(json!({"success": true, "message": format!("Uploaded {} students to whitelist", count)}))
+}
+
+async fn admin_upload_teacher_whitelist(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> impl IntoResponse {
+    let (_, reqp) = match require_auth(&state, &headers).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    if reqp.role != "admin" { return err(StatusCode::FORBIDDEN, "Admin access required"); }
+
+    let content = String::from_utf8_lossy(&body);
+    let mut count = 0;
+    
+    // CSV format: email
+    for line in content.lines().skip(1) { // Skip header
+        let email = line.trim().to_lowercase();
+        if !email.is_empty() {
+            let _ = sqlx::query(
+                "INSERT INTO authorized_teachers (email) VALUES ($1) ON CONFLICT (email) DO NOTHING"
+            )
+            .bind(&email)
+            .execute(&state.pg_pool).await;
+            
+            let _ = state.db.query_unpaged(
+                "INSERT INTO authorized_teachers (email) VALUES (?)",
+                (email,)
+            ).await;
+            
+            count += 1;
+        }
+    }
+    
+    ok(json!({"success": true, "message": format!("Uploaded {} teachers to whitelist", count)}))
+}

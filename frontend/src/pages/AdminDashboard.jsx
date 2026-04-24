@@ -41,6 +41,8 @@ export default function AdminDashboard() {
     const [accessSaving, setAccessSaving] = useState({});
     const [accessErrors, setAccessErrors] = useState({});
     const [expandedAccessRows, setExpandedAccessRows] = useState({});
+    const [whitelistUploading, setWhitelistUploading] = useState({ students: false, teachers: false });
+    const [whitelistStatus, setWhitelistStatus] = useState({ students: '', teachers: '' });
 
     const loadTeacherAccess = async (teacherId) => {
         try {
@@ -205,6 +207,27 @@ export default function AdminDashboard() {
         }
     };
 
+    const handleWhitelistUpload = async (type, file) => {
+        if (!file) return;
+        
+        setWhitelistUploading(prev => ({ ...prev, [type]: true }));
+        setWhitelistStatus(prev => ({ ...prev, [type]: 'Uploading...' }));
+        
+        try {
+            const text = await file.text();
+            if (type === 'students') {
+                await profileApi.uploadStudentWhitelist(text);
+            } else {
+                await profileApi.uploadTeacherWhitelist(text);
+            }
+            setWhitelistStatus(prev => ({ ...prev, [type]: `Successfully uploaded ${file.name}` }));
+        } catch (err) {
+            setWhitelistStatus(prev => ({ ...prev, [type]: `Error: ${err.message}` }));
+        } finally {
+            setWhitelistUploading(prev => ({ ...prev, [type]: false }));
+        }
+    };
+
     return (
         <div className="page-container admin-portal-page">
             <div className="page-content">
@@ -218,6 +241,48 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="admin-tables-container">
+                    
+                    <section className="admin-table-section whitelist-section">
+                        <h2>Authorized Whitelists</h2>
+                        <p className="section-desc">Upload CSV master lists to authorize students and teachers for enrollment.</p>
+                        <div className="whitelist-grid">
+                            <div className="whitelist-card">
+                                <h3>Student Whitelist</h3>
+                                <p>CSV Format: <code>email,field,semester,section</code></p>
+                                <div className="upload-controls">
+                                    <input 
+                                        type="file" 
+                                        accept=".csv" 
+                                        id="student-whitelist-upload" 
+                                        style={{ display: 'none' }} 
+                                        onChange={(e) => handleWhitelistUpload('students', e.target.files[0])}
+                                    />
+                                    <label htmlFor="student-whitelist-upload" className="admin-btn primary">
+                                        {whitelistUploading.students ? 'Uploading...' : 'Upload Student CSV'}
+                                    </label>
+                                    {whitelistStatus.students && <p className="upload-status">{whitelistStatus.students}</p>}
+                                </div>
+                            </div>
+
+                            <div className="whitelist-card">
+                                <h3>Teacher Whitelist</h3>
+                                <p>CSV Format: <code>email</code> (one per line)</p>
+                                <div className="upload-controls">
+                                    <input 
+                                        type="file" 
+                                        accept=".csv" 
+                                        id="teacher-whitelist-upload" 
+                                        style={{ display: 'none' }} 
+                                        onChange={(e) => handleWhitelistUpload('teachers', e.target.files[0])}
+                                    />
+                                    <label htmlFor="teacher-whitelist-upload" className="admin-btn primary">
+                                        {whitelistUploading.teachers ? 'Uploading...' : 'Upload Teacher CSV'}
+                                    </label>
+                                    {whitelistStatus.teachers && <p className="upload-status">{whitelistStatus.teachers}</p>}
+                                </div>
+                            </div>
+                        </div>
+                    </section>
                     
                     <section className="admin-table-section">
                         <h2>Registered Faculty ({teachers.length})</h2>

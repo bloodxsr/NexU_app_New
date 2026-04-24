@@ -31,7 +31,6 @@ yarn-debug.log*
 # Environment & Secrets
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *.csr
@@ -50,6 +49,8 @@ frontend/.vite/
 # Backend (Rust)
 target/
 backend/target/
+backend/data/
+backend/uploads/
 **/Cargo.lock.bk
 **/*.rs.bk
 backend/scratch.txt
@@ -61,3 +62,4 @@ temp/
 tmp/
 project_docs.md
 PROJECT_DOCUMENTATION.md
+.gemini/

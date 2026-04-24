@@ -44,8 +44,8 @@ services:
       - "9000:9000"
       - "9001:9001"
     environment:
-      - MINIO_ROOT_USER=nexu_admin
-      - MINIO_ROOT_PASSWORD=nexu_secret_123
+      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY:-nexu_admin}
+      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY:-nexu_secret_123}
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
@@ -56,9 +56,9 @@ services:
     ports:
       - "7700:7700"
     environment:
-      - MEILI_MASTER_KEY=nexu_meili_master
-      - MEILI_ENV=development
-      - MEILI_NO_ANALYTICS=true
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY:-nexu_meili_master}
+      - MEILI_ENV=${MEILI_ENV:-development}
+      - MEILI_NO_ANALYTICS=${MEILI_NO_ANALYTICS:-true}
     volumes:
       - meili_data:/meili_data
 
@@ -68,13 +68,13 @@ services:
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_DB=nexu
-      - POSTGRES_USER=nexu_admin
-      - POSTGRES_PASSWORD=nexu_secret_123
+      - POSTGRES_DB=${POSTGRES_DB:-nexu}
+      - POSTGRES_USER=${POSTGRES_USER:-nexu_admin}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-nexu_secret_123}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nexu_admin -d nexu"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexu_admin} -d ${POSTGRES_DB:-nexu}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -85,22 +85,22 @@ services:
       dockerfile: Dockerfile
     container_name: nexu-production
     ports:
-      - "3001:3001"
+      - "${PORT:-3001}:3001"
     volumes:
       - nexu_data:/app/data
     environment:
       - PORT=3001
-      - SCYLLA_URI=nexu-scylla-node1,nexu-scylla-node2,nexu-scylla-node3
-      - MINIO_ENDPOINT=http://minio:9000
-      - MINIO_ACCESS_KEY=nexu_admin
-      - MINIO_SECRET_KEY=nexu_secret_123
-      - MINIO_REGION=us-east-1
-      - MINIO_BUCKET=nexu-resources
-      - MEILI_URL=http://meilisearch:7700
-      - MEILI_MASTER_KEY=nexu_meili_master
-      - MEILI_INDEX_RESOURCES=resources
-      - MEILI_INDEX_STUDENTS=students
-      - DATABASE_URL=postgres://nexu_admin:nexu_secret_123@postgres:5432/nexu
+      - SCYLLA_URI=${SCYLLA_URI:-nexu-scylla-node1,nexu-scylla-node2,nexu-scylla-node3}
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio:9000}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-nexu_admin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-nexu_secret_123}
+      - MINIO_REGION=${MINIO_REGION:-us-east-1}
+      - MINIO_BUCKET=${MINIO_BUCKET:-nexu-resources}
+      - MEILI_URL=${MEILI_URL:-http://meilisearch:7700}
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY:-nexu_meili_master}
+      - MEILI_INDEX_RESOURCES=${MEILI_INDEX_RESOURCES:-resources}
+      - MEILI_INDEX_STUDENTS=${MEILI_INDEX_STUDENTS:-students}
+      - DATABASE_URL=${DATABASE_URL:-postgres://nexu_admin:nexu_secret_123@postgres:5432/nexu}
     depends_on:
       scylla-node1:
         condition: service_healthy

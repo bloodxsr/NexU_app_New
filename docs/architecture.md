@@ -1,30 +1,33 @@
 # Architecture Overview
 
-NexU follows a modern, decoupled architecture designed for high availability and premium user experience.
+NexU is built to handle the high-concurrency needs of a college campus while keeping data strictly organized and secure.
 
-## Frontend
-A Vite-powered React 19 application. It uses a custom-built design system based on vanilla CSS to achieve high-performance glassmorphism blurs that are often difficult with utility-first frameworks. 
+## Core Logic
 
-Key Libraries:
-- TanStack Query: For asynchronous state management and server synchronization.
-- GSAP: For advanced UI animations and transitions.
-- Lenis: For high-fidelity smooth scrolling.
+### 1. The Maintenance Engine
+We implemented a background worker (running on a dedicated Tokio task) that acts as the "Brain" of the student lifecycle.
+*   **Frequency**: Runs every 24 hours.
+*   **Logic**: It calculates the current academic progress based on the student's enrollment date and the current month.
+*   **Term Splits**: 
+    *   August to December (Term 1)
+    *   January to June (Term 2)
+*   **Consistency**: When a change is detected (like a semester upgrade), the engine performs a "Dual-Update" to both PostgreSQL (for relational integrity) and ScyllaDB (for search performance).
 
-## Backend
-A high-performance Rust service using the Axum framework. It handles authentication, authorization gating, and serves as an optimized bridge to the ScyllaDB cluster.
+### 2. Authorization Gating
+We use a multi-layered security model:
+*   **The Whitelist Layer**: New users are checked against an `authorized_students` or `authorized_teachers` table during signup. These tables are only accessible for writing by Admins.
+*   **The Teacher Access Layer**: Teacher permissions are granular. Instead of blanket "Teacher" access, the system checks specific `teacher_subject_access` rules before allowing resource uploads or attendance marking.
 
-Performance Optimizations:
-- Prepared Statements: Used for all frequent queries to reduce parsing overhead.
-- Native Deserialization: Direct mapping of ScyllaDB rows to Rust structs for minimal latency.
-- Non-blocking I/O: Leveraging the Tokio runtime for full concurrency.
+## Storage Strategy
 
-## Storage Layer
-- ScyllaDB: A distributed NoSQL database used for high-write/high-read data like attendance logs and resource metadata.
-- PostgreSQL: Handles relational metadata and core user profiles.
-- MinIO: S3-compatible object storage for PDF resources, assignments, and notification attachments.
+*   **PostgreSQL**: Serves as our "Source of Truth" for complex relational data (Who is authorized? Who is a home teacher for which class?).
+*   **ScyllaDB**: Handles our "Activity Data" and "Search Views." We duplicate student profile info here so that searching 10,000+ students remains lightning fast without hitting the main relational DB.
+*   **MinIO**: Stores the heavy lifting—PDFs, resumes, and images.
 
-## Infrastructure
-The project is containerized via Docker Compose.
-- 3-node ScyllaDB cluster for high availability.
-- Meilisearch for ultra-fast document search.
-- MinIO for private cloud storage.
+## Frontend Structure
+The frontend is a single-page app (SPA) that communicates with the backend via a secure JSON API.
+*   **Session Management**: Uses secure tokens stored in `localStorage` with TTL (Time To Live) expiration logic.
+*   **Real-time UI**: Uses TanStack Query to ensure that when an admin updates a teacher's access, the change is reflected immediately without a page reload.
+
+## Deployment
+Everything is orchestrated through Docker. We use a 3-node ScyllaDB cluster to ensure that even if one database node goes down, the college portal stays online.

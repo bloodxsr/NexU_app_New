@@ -322,3 +322,79 @@
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+/* Whitelist Section */
+.whitelist-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin-top: 1rem;
+}
+
+.whitelist-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.whitelist-card h3 {
+    font-size: 1.1rem;
+    color: var(--color-white);
+    margin: 0;
+}
+
+.whitelist-card p {
+    font-size: 0.85rem;
+    color: var(--color-gray);
+    margin: 0;
+}
+
+.whitelist-card code {
+    background: rgba(0, 0, 0, 0.4);
+    padding: 0.2rem 0.4rem;
+    border-radius: 4px;
+    color: var(--color-orange);
+}
+
+.upload-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.admin-btn {
+    display: inline-block;
+    padding: 0.6rem 1.2rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.admin-btn.primary {
+    background: var(--color-orange);
+    color: var(--color-black);
+}
+
+.admin-btn:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+.upload-status {
+    font-size: 0.8rem;
+    color: var(--color-orange);
+    margin: 0;
+}
+
+.section-desc {
+    color: var(--color-gray);
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+}

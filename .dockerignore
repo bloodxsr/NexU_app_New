@@ -9,7 +9,8 @@ frontend/dist/
 
 # Configuration and secrets
 .git/
-.env*
+.env
+!.env.example
 password
 *.key
 *.pem
@@ -27,10 +28,6 @@ logs/
 .vscode/
 .idea/
 .DS_Store
-.gemini/
-.antigravity/
-knowledge/
-brain/
 
 # Documentation (Optional to ignore in prod)
 PROJECT_DOCUMENTATION.md

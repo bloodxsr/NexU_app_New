@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
+import { useTeacherAccess } from '../hooks/useTeacherAccess';
 import { Link, useNavigate } from 'react-router-dom';
 import { notificationsApi, profileApi, resourceApi } from '../lib/localBase';
 import { GoDownload } from 'react-icons/go';
 
 
 import SpotlightCard from '../components/SpotlightCard';
+import PdfViewer from '../components/PdfViewer';
 import './Page.css';
 
 function FeatureCard({ title, desc, to, spotlightColor }) {
@@ -50,9 +52,7 @@ export default function Dashboard() {
     const [aboutMe, setAboutMe] = useState(profile?.about_me || '');
     const [profileMessage, setProfileMessage] = useState('');
     const [savingProfile, setSavingProfile] = useState(false);
-    const [teacherAccess, setTeacherAccess] = useState(null);
-    const [teacherAccessLoading, setTeacherAccessLoading] = useState(false);
-    const [teacherAccessError, setTeacherAccessError] = useState('');
+    const { teacherAccess, teacherAccessLoading, teacherAccessError } = useTeacherAccess(user, isTeacher);
 
     const handleProfileSave = async () => {
         if (!user || !profile) return;
@@ -81,42 +81,6 @@ export default function Dashboard() {
         }
     }, [user, loading, navigate]);
 
-    useEffect(() => {
-        let active = true;
-
-        const loadTeacherAccess = async () => {
-            if (!user || !isTeacher) {
-                if (active) {
-                    setTeacherAccess(null);
-                    setTeacherAccessError('');
-                    setTeacherAccessLoading(false);
-                }
-                return;
-            }
-
-            setTeacherAccessLoading(true);
-            setTeacherAccessError('');
-            try {
-                const data = await profileApi.getMyTeacherAccess();
-                if (!active) return;
-                setTeacherAccess(data);
-            } catch (err) {
-                if (!active) return;
-                setTeacherAccess(null);
-                setTeacherAccessError(err?.message || 'Failed to load access summary');
-            } finally {
-                if (active) {
-                    setTeacherAccessLoading(false);
-                }
-            }
-        };
-
-        loadTeacherAccess();
-
-        return () => {
-            active = false;
-        };
-    }, [user?.id, isTeacher]);
 
     useEffect(() => {
         setAboutMe(profile?.about_me || '');
@@ -183,33 +147,11 @@ export default function Dashboard() {
 
     return (
         <div className="page-container dashboard-page">
-            {viewingResource && (
-                <div className="pdf-viewer-overlay" style={{
-                    position: 'fixed', inset: 0, zIndex: 9999, background: '#000000', display: 'flex', flexDirection: 'column'
-                }}>
-                    <div className="pdf-viewer-header" style={{
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderBottom: '1px solid rgba(255,255,255,0.08)', background: '#000000'
-                    }}>
-                        <h2 style={{ margin: 0, fontSize: '1.2rem', color: '#fff', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{viewingResource.title}</h2>
-                        <div style={{ display: 'flex', gap: '1rem' }}>
-                            <button className="module-btn" onClick={() => handleDownload(viewingResource)}>
-                                <GoDownload /> Download File
-                            </button>
-                            <button className="module-btn ghost" onClick={() => setViewingResource(null)}>
-                                Close Viewer
-                            </button>
-                        </div>
-                    </div>
-                    <div className="pdf-viewer-body" style={{ flex: 1, position: 'relative' }}>
-                        <iframe
-                            src={viewingResource.file_url}
-                            style={{ width: '100%', height: '100%', border: 'none', overflow: 'auto' }}
-                            title={viewingResource.title}
-                            data-lenis-prevent
-                        />
-                    </div>
-                </div>
-            )}
+            <PdfViewer 
+                resource={viewingResource} 
+                onDownload={handleDownload} 
+                onClose={() => setViewingResource(null)} 
+            />
             <div className="page-content dashboard-content">
                 <section className="dashboard-hero">
                     <div className="dashboard-hero-main">

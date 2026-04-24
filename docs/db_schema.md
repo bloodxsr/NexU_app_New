@@ -1,37 +1,53 @@
 # Database Schema
 
-NexU utilizes a hybrid database approach to balance relational consistency with massive scalability.
+NexU uses a dual-database setup to get the best of both worlds: Postgres for strict rules and ScyllaDB for raw speed.
 
-## ScyllaDB (nexu keyspace)
+## PostgreSQL (The Source of Truth)
 
-The keyspace is initialized with a Replication Factor (RF) of 3 by default in production.
+This is where we store our most sensitive "rules."
 
-### attendance
-Stores daily attendance records. Partitioned by student_id to ensure fast retrieval of history.
-- student_id: uuid (Partition Key)
-- date: date (Clustering Key)
-- subject: text
-- status: text
-- marked_by: uuid
+### `profiles`
+The main user table. 
+*   **Fields**: `id`, `email`, `role`, `field_of_study`, `semester`, `section`, `rfid_uid`.
+*   **Maintenance**: Updated every 24 hours by the background worker for semester progression.
 
-### resources
-Stores metadata for uploaded files.
-- subject: text (Partition Key)
-- resource_id: uuid (Clustering Key)
-- title: text
-- file_key: text (MinIO object key)
-- uploaded_by: uuid
-- created_at: timestamp
+### `authorized_students` & `authorized_teachers`
+The whitelist tables.
+*   **Students**: `email` (PK), `field_of_study`, `semester`, `section`.
+*   **Teachers**: `email` (PK).
+*   **Function**: Used during signup to verify if a user belongs to the college.
 
-### sessions
-High-speed session store for authentication tokens.
-- token: text (Primary Key)
-- user_id: uuid
-- expires_at: timestamp
+### `teacher_subject_access`
+Specific permissions for faculty.
+*   **PK**: `(teacher_id, field_of_study, semester, section, subject)`.
+*   **Function**: Controls who can upload notes or mark attendance for a specific class.
 
-## PostgreSQL
+---
 
-Used for relational data that requires strict ACID compliance.
-- Users: Core authentication data.
-- Profiles: User roles, branch information, and class assignments.
-- Class Relationships: Mapping of teachers to specific subjects and sections.
+## ScyllaDB (High-Speed Access)
+
+Used for data that grows fast or needs to be searched instantly.
+
+### `attendance`
+Stores daily records.
+*   **Partition Key**: `student_id`.
+*   **Clustering Key**: `date`.
+*   **Purpose**: Optimized for generating student attendance reports.
+
+### `profiles_by_role`
+A materialized view for searching users.
+*   **Partition Key**: `role`.
+*   **Clustering Key**: `email`.
+*   **Purpose**: Allows the Admin Dashboard to list students or teachers without a heavy Postgres join.
+
+### `notifications`
+System alerts and news.
+*   **Partition Key**: `partition` (defaults to 'global').
+*   **Clustering Key**: `created_at` (DESC).
+
+---
+
+## Object Storage (MinIO)
+
+*   **Bucket**: `nexu-resources`
+*   **Structure**: Files are stored using unique UUIDs to prevent collisions. Resumes and PDF notes are handled here.
