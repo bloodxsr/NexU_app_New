@@ -1,6 +1,9 @@
 # NexU Campus OS (ERP Platform)
 
-<img src="NEXU.png" alt="Description" width="400">
+<p align="center">
+  <img src="NEXU.png" alt="Description" width="200">
+</p>
+
 
 NexU is a high-performance ERP system designed for college environments. It handles everything from attendance and resource sharing to student lifecycle management. It's built with a focus on security, speed, and a sleek dark aesthetic.
 
