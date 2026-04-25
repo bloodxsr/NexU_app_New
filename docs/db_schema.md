@@ -1,53 +1,82 @@
-# Database Schema
+# Database Schema (Current)
 
-NexU uses a dual-database setup to get the best of both worlds: Postgres for strict rules and ScyllaDB for raw speed.
+NexU uses a dual-database strategy:
+- **PostgreSQL** for relational entities and dashboard cache tables.
+- **ScyllaDB** for high-volume operational/event data.
 
-## PostgreSQL (The Source of Truth)
+## PostgreSQL
 
-This is where we store our most sensitive "rules."
+### Core tables
 
-### `profiles`
-The main user table. 
-*   **Fields**: `id`, `email`, `role`, `field_of_study`, `semester`, `section`, `rfid_uid`.
-*   **Maintenance**: Updated every 24 hours by the background worker for semester progression.
+#### `users`
+- `id` (PK)
+- `email` (unique)
+- `username` (unique)
+- `password`
+- `created_at`
 
-### `authorized_students` & `authorized_teachers`
-The whitelist tables.
-*   **Students**: `email` (PK), `field_of_study`, `semester`, `section`.
-*   **Teachers**: `email` (PK).
-*   **Function**: Used during signup to verify if a user belongs to the college.
+#### `profiles`
+- `id` (PK, FK -> users)
+- `email`, `username`, `role`
+- `field_of_study`, `semester`, `section`
+- `rfid_uid` (unique)
+- `about_me`, `degrees`, `resume_url`, `payout_details`
+- `created_at`, `updated_at`
 
-### `teacher_subject_access`
-Specific permissions for faculty.
-*   **PK**: `(teacher_id, field_of_study, semester, section, subject)`.
-*   **Function**: Controls who can upload notes or mark attendance for a specific class.
+### Aggregation cache table
 
----
+#### `profile_attendance_summary`
+- `profile_id` (PK, FK -> profiles)
+- `role`
+- `present_count`
+- `total_count`
+- `attendance_percentage`
+- `updated_at`
 
-## ScyllaDB (High-Speed Access)
+Used by admin dashboard list to avoid recomputing attendance percentages on every request.
 
-Used for data that grows fast or needs to be searched instantly.
+### Indexes (dashboard/read optimizations)
 
-### `attendance`
-Stores daily records.
-*   **Partition Key**: `student_id`.
-*   **Clustering Key**: `date`.
-*   **Purpose**: Optimized for generating student attendance reports.
+- `idx_profiles_role`
+- `idx_profiles_field_sem_section`
+- `idx_profiles_email`
+- `idx_profiles_updated_at`
+- `idx_profile_attendance_summary_role`
+- `idx_profile_attendance_summary_updated_at`
 
-### `profiles_by_role`
-A materialized view for searching users.
-*   **Partition Key**: `role`.
-*   **Clustering Key**: `email`.
-*   **Purpose**: Allows the Admin Dashboard to list students or teachers without a heavy Postgres join.
+## ScyllaDB
 
-### `notifications`
-System alerts and news.
-*   **Partition Key**: `partition` (defaults to 'global').
-*   **Clustering Key**: `created_at` (DESC).
+### Auth/session + user denormalization
+- `users`
+- `users_by_email`
+- `users_by_username`
+- `sessions`
+- `sessions_by_user`
+- `profiles`
+- `profiles_by_role`
+- `profiles_by_rfid`
 
----
+### Attendance / academic flow
+- `attendance`
+- `teacher_attendance`
+- `teacher_subject_access`
+- `class_home_teacher`
+- `home_classes_by_teacher`
 
-## Object Storage (MinIO)
+### Content + communication
+- `resources`
+- `submissions`
+- `assignments`
+- `schedules`
+- `notifications`
+- `channels`
+- `channel_messages`
 
-*   **Bucket**: `nexu-resources`
-*   **Structure**: Files are stored using unique UUIDs to prevent collisions. Resumes and PDF notes are handled here.
+### Whitelist/authorization support
+- `authorized_students`
+- `authorized_teachers`
+
+## Object Storage
+
+S3-compatible bucket is used for binary content (resource files, resumes, etc.).
+

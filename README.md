@@ -1,101 +1,150 @@
-# NexU Campus OS (ERP Platform)
+# NexU Campus OS
 
 <p align="center">
-  <img src="NEXU.png" alt="Description" width="200">
+  <img src="NEXU.png" alt="NexU" width="180">
 </p>
 
-
-NexU is a high-performance ERP system designed for college environments. It handles everything from attendance and resource sharing to student lifecycle management. It's built with a focus on security, speed, and a sleek dark aesthetic.
-
-## Key Features
-
-### 1. Enrollment Security (Whitelist System)
-No more fake accounts. For a student or teacher to join, their email must first be authorized by an admin via a CSV master list.
-*   **Admins** upload a CSV to the dashboard.
-*   **Signup** checks this list before allowing registration.
-*   **Prevention**: Unauthorized users are blocked from even creating an account.
-
-### 2. Automated Student Lifecycle
-The system manages itself. Every 24 hours, a background maintenance worker runs to:
-*   **Auto-Semester Upgrade**: Moves students up (e.g., from Sem 1 to Sem 2) based on the academic calendar (Jan-June / Aug-Dec).
-*   **Automatic Graduation**: Once a student hits 8 semesters (4 years), their role is automatically switched to `graduated`.
-*   **Dual-Sync**: Updates both the Postgres database (relational) and ScyllaDB (search index) simultaneously.
-
-### 3. Teacher Access Control
-Teachers aren't just "given" a class. Admins must explicitly assign them to subjects or designate them as "Home Teachers."
-*   **Subject Access**: Teachers can only upload resources for subjects they actually teach.
-*   **Home Teacher Status**: Grants permission to see the full attendance report for a specific section.
-
-### 4. Admin Dashboard
-A centralized hub for college management:
-*   **Bulk Onboarding**: Upload CSVs for students and teachers.
-*   **Hardware Integration**: Link physical RFID UIDs to faculty profiles for hardware-based attendance.
-*   **Directory Management**: View everyone's attendance percentage, academic info, and resumes.
+NexU is a full-stack campus platform with a Rust (Axum) backend and React (Vite) frontend.
+It includes authentication, role-based dashboard flows, attendance, resource uploads, notifications, matrix chat integration, and admin operations.
 
 ---
 
-## Technical Setup
+## 1) Monorepo Layout
 
-### Prerequisites
-*   **Docker Desktop**: Required for the database cluster.
-*   **Rust (Cargo)**: For the backend.
-*   **Node.js**: For the React frontend.
+- `backend/` — Rust API service (Axum + Scylla + PostgreSQL + S3-compatible storage).
+- `frontend/` — React SPA (Vite, TanStack Query, route-based lazy loading).
+- `docs/` — Architecture, schema, UI, and release notes.
+- `render.yaml` — Render deployment config.
+- `Dockerfile` / `docker-compose.yml` — containerized dev/deploy support.
 
-### Quick Start
-Just run the batch file in the root directory. It handles the database startup, health checks, and boots both the frontend and backend.
-```powershell
-./start.bat
+---
+
+## 2) Current Capability Matrix
+
+### Implemented backend routes
+- Health: `GET /healthz`, `GET /api/healthz`
+- Auth: signup/signin/session/signout
+- Profiles: get by id, update metadata, link RFID, admin list
+- Teacher attendance: RFID log, manual update, list for teacher
+- Resources: list, create, upload
+- Notifications: list/create
+- Channels/messages and Matrix register proxy
+
+### Contract-stubbed (501 Not Implemented) routes
+Frontend-declared but currently stubbed in backend return structured `501` responses:
+- profile student listing and teacher-access APIs
+- admin teacher access + whitelist upload APIs
+- student attendance list/upsert
+- submissions/assignments/schedule APIs
+
+> This keeps frontend/backend contract explicit while implementation is in progress.
+
+---
+
+## 3) Security + Stability Highlights
+
+- Configurable CORS via `CORS_ALLOWED_ORIGINS` with localhost-safe defaults.
+- Request body cap via `MAX_API_BODY_BYTES`.
+- Security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`.
+- Session TTL enforcement and expired-session cleanup.
+- Signup role sanitization (prevents privilege escalation through crafted role values).
+- Constant-time password hash verification comparison.
+- Rate limiting + audit logs for:
+  - login attempts (IP + identifier)
+  - heavy admin profile listing endpoint
+
+---
+
+## 4) Performance Notes
+
+- Added Postgres table `profile_attendance_summary` to cache attendance aggregates used by admin dashboards.
+- Added profile and summary indexes for high-frequency dashboard reads.
+- Dashboard profile list reads cached summary when available and backfills missing rows.
+- Frontend now lazy-loads Matrix route/provider and uses chunk splitting for heavy libraries (`matrix-js-sdk`, export tooling).
+
+---
+
+## 5) Local Setup
+
+## Prerequisites
+- Rust (stable) + Cargo
+- Node.js 18+
+- PostgreSQL, Scylla/Cassandra-compatible node, S3-compatible storage (or local docker-compose)
+
+## Environment
+1. Copy root env:
+```bash
+cp .env.example .env
+```
+2. Copy frontend env:
+```bash
+cp frontend/.env.example frontend/.env
 ```
 
-### Environment Variables (.env)
-Make sure your `.env` is set up. Key variables include:
-*   `DATABASE_URL`: Postgres connection string.
-*   `SCYLLA_URI`: Comma-separated list of ScyllaDB nodes.
-*   `SESSION_TTL_HOURS`: How long a user stays logged in.
-*   `MAX_API_BODY_BYTES`: Limit for file uploads (defaults to 20MB).
-*   `CORS_ALLOWED_ORIGINS`: Comma-separated allowed frontend origins for split-domain deploys.
-*   `PUBLIC_BASE_URL`: Public backend URL used to generate resource file links.
-*   `RFID_INGEST_TOKEN`: Optional shared token required by RFID hardware endpoint.
+Set critical variables before running:
+- `DATABASE_URL`
+- `SCYLLA_URI`
+- `CORS_ALLOWED_ORIGINS`
+- `PUBLIC_BASE_URL`
+- storage (`MINIO_*` / `S3_*` depending on infra)
+- frontend `VITE_API_BASE_URL` for split deploys
 
-Copy `.env.example` to `.env` and fill in real secrets before deploying.
+## Run backend
+```bash
+cd backend
+cargo run
+```
 
-### Cloud Deployment (Frontend + Backend Split)
-Recommended production split:
-*   **Frontend**: Vercel (static React app)
-*   **Backend**: Render/Railway (Docker web service)
-*   **Databases**: Managed Postgres + managed Scylla/Cassandra-compatible + object storage + Meilisearch
-
-#### Backend (Render/Railway)
-1.  Deploy this repo using the root `Dockerfile` (or `render.yaml` on Render).
-2.  Configure `DATABASE_URL`, `SCYLLA_URI`, `MINIO_*`, `MEILI_*`, `PUBLIC_BASE_URL`, and `CORS_ALLOWED_ORIGINS`.
-3.  Set health check to `/healthz`.
-
-#### Frontend (Vercel)
-1.  Deploy the `frontend` app.
-2.  Set `VITE_API_BASE_URL=https://<your-backend-domain>`.
-3.  Ensure that backend `CORS_ALLOWED_ORIGINS` includes your Vercel domain.
-
-#### RFID Hardware in Production
-*   Endpoint: `POST https://<your-backend-domain>/api/teacher_attendance/rfid_log`
-*   Headers: `Content-Type: application/json`, `x-rfid-token: <RFID_INGEST_TOKEN>` (if configured)
-*   Body: `{"uid":"AB CD 12 34","date":"YYYY-MM-DD"}`
+## Run frontend
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
 ---
 
-## Project Structure
-*   `/backend`: Rust (Axum) source code.
-*   `/frontend`: React + Vite + Vanilla CSS.
-*   `docker-compose.yml`: Defines the ScyllaDB cluster, Postgres, MinIO, and Meilisearch.
+## 6) Build + Validation Commands
 
-## Detailed Documentation
-*   [Architecture Overview](docs/architecture.md)
-*   [Database Schema](docs/db_schema.md)
-*   [Release Notes](docs/release_notes.md)
-*   [UI system](docs/ui_system.md)
+### Backend
+```bash
+cd backend
+cargo check
+cargo test --all-targets
+```
+
+### Frontend
+```bash
+cd frontend
+npm run lint
+npm run build
+```
+
+---
+
+## 7) Deployment (Vercel + Render split)
+
+### Backend (Render)
+- Deploy from repo root (`Dockerfile` / `render.yaml`).
+- Health check path: `/healthz`.
+- Set backend envs (`DATABASE_URL`, `SCYLLA_URI`, storage creds, `CORS_ALLOWED_ORIGINS`, `PUBLIC_BASE_URL`).
+
+### Frontend (Vercel)
+- Deploy `frontend/`.
+- Set `VITE_API_BASE_URL=https://<backend-domain>`.
+- Ensure backend CORS list includes Vercel origin.
+
+---
+
+## 8) Documentation
+
+- [Architecture](docs/architecture.md)
+- [Database Schema](docs/db_schema.md)
+- [UI System](docs/ui_system.md)
+- [Release Notes](docs/release_notes.md)
+
+---
 
 ## License
 
-Proprietary License. Strictly for private use only. Unauthorized copying, distribution, or reverse engineering will lead to severe legal consequences.
-
----
-*Built with care by the Xena-devs.*
+Proprietary. Private use only.

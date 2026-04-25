@@ -1,33 +1,60 @@
-# Architecture Overview
+# NexU Architecture (Current)
 
-NexU is built to handle the high-concurrency needs of a college campus while keeping data strictly organized and secure.
+This document reflects the **current** repo implementation.
 
-## Core Logic
+## 1. System Topology
 
-### 1. The Maintenance Engine
-We implemented a background worker (running on a dedicated Tokio task) that acts as the "Brain" of the student lifecycle.
-*   **Frequency**: Runs every 24 hours.
-*   **Logic**: It calculates the current academic progress based on the student's enrollment date and the current month.
-*   **Term Splits**: 
-    *   August to December (Term 1)
-    *   January to June (Term 2)
-*   **Consistency**: When a change is detected (like a semester upgrade), the engine performs a "Dual-Update" to both PostgreSQL (for relational integrity) and ScyllaDB (for search performance).
+- **Frontend**: React SPA (Vite) served separately (Vercel-style split is supported).
+- **Backend API**: Rust Axum service exposing `/api/*` and `/healthz`.
+- **PostgreSQL**: relational source for users/profiles and optimized dashboard summary cache.
+- **ScyllaDB**: high-throughput event/operational tables (attendance, sessions, resources, messaging).
+- **Object Storage (S3/MinIO)**: binary uploads and file hosting.
 
-### 2. Authorization Gating
-We use a multi-layered security model:
-*   **The Whitelist Layer**: New users are checked against an `authorized_students` or `authorized_teachers` table during signup. These tables are only accessible for writing by Admins.
-*   **The Teacher Access Layer**: Teacher permissions are granular. Instead of blanket "Teacher" access, the system checks specific `teacher_subject_access` rules before allowing resource uploads or attendance marking.
+## 2. Backend Request Flow
 
-## Storage Strategy
+1. Client calls backend route (`/api/...`).
+2. API parses session token from `x-session-token`.
+3. Session lookup verifies expiry; expired sessions are removed and rejected.
+4. Route-level authorization validates role/access.
+5. Data fetched from Postgres/Scylla depending on operation.
 
-*   **PostgreSQL**: Serves as our "Source of Truth" for complex relational data (Who is authorized? Who is a home teacher for which class?).
-*   **ScyllaDB**: Handles our "Activity Data" and "Search Views." We duplicate student profile info here so that searching 10,000+ students remains lightning fast without hitting the main relational DB.
-*   **MinIO**: Stores the heavy lifting—PDFs, resumes, and images.
+## 3. Auth + Session Model
 
-## Frontend Structure
-The frontend is a single-page app (SPA) that communicates with the backend via a secure JSON API.
-*   **Session Management**: Uses secure tokens stored in `localStorage` with TTL (Time To Live) expiration logic.
-*   **Real-time UI**: Uses TanStack Query to ensure that when an admin updates a teacher's access, the change is reflected immediately without a page reload.
+- Signup writes user/profile rows (role sanitized to public-safe values).
+- Signin validates credentials and creates hashed session token record.
+- Session TTL is enforced during auth checks.
+- Login endpoint uses in-memory rate-limiting by `(client_ip, identifier)` and emits audit logs.
 
-## Deployment
-Everything is orchestrated through Docker. We use a 3-node ScyllaDB cluster to ensure that even if one database node goes down, the college portal stays online.
+## 4. Dashboard Performance Path
+
+`profiles.list_all` is high-cost and now optimized as follows:
+
+- Read `profiles` + cached `profile_attendance_summary` from Postgres.
+- For missing summary rows, compute attendance aggregates from Scylla.
+- Backfill/UPSERT summary cache for subsequent requests.
+- Endpoint has protective rate limiting + audit logging.
+
+## 5. Security Surface
+
+- Configurable CORS allowlist.
+- Body-size limit (`MAX_API_BODY_BYTES`).
+- Response hardening headers (`nosniff`, `X-Frame-Options`).
+- Constant-time hash comparison in password verification.
+- Structured security audit events (stderr JSON).
+
+## 6. Frontend Loading Strategy
+
+- Route-level lazy loading for pages.
+- Matrix integration isolated in lazy `MatrixRoute` to avoid pulling Matrix SDK into base route payload.
+- Manual chunk strategy in Vite separates common vendor and heavy libs.
+
+## 7. Deployment Pattern
+
+Recommended split:
+- Frontend on Vercel
+- Backend on Render/Railway
+- Managed DB/storage/search
+
+Health endpoint for platform checks:
+- `GET /healthz`
+

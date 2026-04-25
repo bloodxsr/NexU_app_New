@@ -1,33 +1,49 @@
-# UI Design System
+# UI System (Current)
 
-The NexU design language is "Campus OS"—a dark, minimalist aesthetic with glassmorphic layers.
+## Design Language
 
-## Visual Language
-The interface uses a pitch-black foundation with semi-transparent overlays to create depth and focus.
+NexU uses a dark "Campus OS" visual style:
+- dark surfaces
+- glass-like cards
+- accent-based action highlights
+- module-like dashboard sections
 
-### Color Palette
-- Background: #04070d (Coal Black)
-- Primary Accent: #ff6a41 (Vivid Orange)
-- Borders: rgba(255, 255, 255, 0.12)
-- Text: rgba(255, 255, 255, 0.95)
+## Frontend Stack
 
-### Glassmorphism Implementation
-All internal modules use a standardized glass token:
-- backdrop-filter: blur(12px) saturate(160%)
-- background: rgba(255, 255, 255, 0.03)
-- border-radius: 16px
+- React 19
+- React Router
+- TanStack Query
+- Vite
+- GSAP + Lenis for motion/scroll behavior
 
-## Components
+## Navigation + Layout
 
-### CardNav
-A high-end navigation component that supports:
-- Glassmorphic solid variants for internal pages.
-- Dynamic transparency for public pages.
-- Integrated backdrop blurs.
+- `CardNav` provides top navigation across public/internal routes.
+- Route transitions wrapped in `PageTransition`.
+- Pages are lazy-loaded through React `lazy` + `Suspense`.
 
-### SpotlightCard
-Interactive feature cards that track mouse movement to reveal a subtle glow, now upgraded with 14px backdrop blurs.
+## Role-aware UX
 
-## Scrolling and Overlays
-- Smooth Scrolling: Powered by Lenis.
-- Overlay Logic: When a modal or PDF viewer is open, the background scroll is programmatically locked to prevent context loss.
+Navigation and page options vary by authenticated role:
+- student
+- teacher
+- admin
+
+Admin-specific flows include directory controls, whitelist upload workflows, and teacher access management UI.
+
+## Data Fetching
+
+Client APIs are centralized in `frontend/src/lib/localBase.js` and call `/api/*` endpoints.
+Session token is sent as `x-session-token` header.
+
+## Bundle/Code-Splitting Strategy
+
+- Route-level lazy loading for major pages.
+- Matrix functionality isolated behind lazy `MatrixRoute`.
+- Vite manual chunks for heavy third-party libs (vendor, matrix, export tools).
+
+## Known Build Notes
+
+Build currently succeeds with chunk warnings for very large optional feature bundles (e.g., matrix/export tooling).
+Those bundles are now isolated so initial route cost is reduced.
+
