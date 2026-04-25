@@ -31,6 +31,8 @@ yarn-debug.log*
 # Environment & Secrets
 .env
 .env.*
+!.env.example
+!frontend/.env.example
 *.pem
 *.key
 *.csr

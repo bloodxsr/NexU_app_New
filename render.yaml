@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: nexu-campus-os
+    env: docker
+    plan: starter # You can change this to 'free' if testing, but 'starter' is better for Rust builds
+    region: singapore # Choose the region closest to you
+    dockerContext: .
+    dockerFilePath: Dockerfile
+    healthCheckPath: /api/auth/session
+    envVars:
+      - key: PORT
+        value: 3001
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexu-db
+          property: connectionString
+      - key: SCYLLA_URI
+        sync: false # You will paste your Aiven ScyllaDB URI here in the Render Dashboard
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_REGION
+        value: ap-south-1
+
+databases:
+  - name: nexu-db
+    plan: free # Render's free managed Postgres
+    databaseName: nexu_relational
+    user: nexu_admin

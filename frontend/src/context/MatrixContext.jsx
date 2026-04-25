@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useState, useContext } from 'react';
 import * as sdk from 'matrix-js-sdk';
+import { resolveApiUrl } from '../lib/localBase';
 
 export const MatrixContext = createContext();
 
@@ -64,7 +65,7 @@ export const MatrixProvider = ({ children }) => {
 
             try {
                 const sessionToken = typeof window !== 'undefined' ? window.localStorage.getItem('nexu_session_token') : null;
-                const proxyRes = await fetch('/api/matrix/register', {
+                const proxyRes = await fetch(resolveApiUrl('/api/matrix/register'), {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

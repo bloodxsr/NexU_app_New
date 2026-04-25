@@ -50,9 +50,35 @@ Just run the batch file in the root directory. It handles the database startup, 
 ### Environment Variables (.env)
 Make sure your `.env` is set up. Key variables include:
 *   `DATABASE_URL`: Postgres connection string.
-*   `SCYLLA_NODES`: Comma-separated list of ScyllaDB nodes.
+*   `SCYLLA_URI`: Comma-separated list of ScyllaDB nodes.
 *   `SESSION_TTL_HOURS`: How long a user stays logged in.
 *   `MAX_API_BODY_BYTES`: Limit for file uploads (defaults to 20MB).
+*   `CORS_ALLOWED_ORIGINS`: Comma-separated allowed frontend origins for split-domain deploys.
+*   `PUBLIC_BASE_URL`: Public backend URL used to generate resource file links.
+*   `RFID_INGEST_TOKEN`: Optional shared token required by RFID hardware endpoint.
+
+Copy `.env.example` to `.env` and fill in real secrets before deploying.
+
+### Cloud Deployment (Frontend + Backend Split)
+Recommended production split:
+*   **Frontend**: Vercel (static React app)
+*   **Backend**: Render/Railway (Docker web service)
+*   **Databases**: Managed Postgres + managed Scylla/Cassandra-compatible + object storage + Meilisearch
+
+#### Backend (Render/Railway)
+1.  Deploy this repo using the root `Dockerfile` (or `render.yaml` on Render).
+2.  Configure `DATABASE_URL`, `SCYLLA_URI`, `MINIO_*`, `MEILI_*`, `PUBLIC_BASE_URL`, and `CORS_ALLOWED_ORIGINS`.
+3.  Set health check to `/healthz`.
+
+#### Frontend (Vercel)
+1.  Deploy the `frontend` app.
+2.  Set `VITE_API_BASE_URL=https://<your-backend-domain>`.
+3.  Ensure that backend `CORS_ALLOWED_ORIGINS` includes your Vercel domain.
+
+#### RFID Hardware in Production
+*   Endpoint: `POST https://<your-backend-domain>/api/teacher_attendance/rfid_log`
+*   Headers: `Content-Type: application/json`, `x-rfid-token: <RFID_INGEST_TOKEN>` (if configured)
+*   Body: `{"uid":"AB CD 12 34","date":"YYYY-MM-DD"}`
 
 ---
 

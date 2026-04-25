@@ -1,6 +1,37 @@
 const SESSION_KEY = 'nexu_session_token';
+const RAW_API_BASE_URL = typeof import.meta !== 'undefined' ? (import.meta.env?.VITE_API_BASE_URL || '') : '';
+const API_BASE_URL = String(RAW_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
 const canUseStorage = () => typeof window !== 'undefined' && !!window.localStorage;
+const ABSOLUTE_URL_PATTERN = /^https?:\/\//i;
+const SPECIAL_URL_PREFIXES = ['data:', 'blob:'];
+
+export const resolveApiUrl = (path) => {
+  const raw = String(path || '').trim();
+  if (!raw) return raw;
+  if (ABSOLUTE_URL_PATTERN.test(raw)) return raw;
+  if (!API_BASE_URL) return raw;
+  if (raw.startsWith('/')) return `${API_BASE_URL}${raw}`;
+  return `${API_BASE_URL}/${raw}`;
+};
+
+export const resolveFileUrl = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return raw;
+  if (ABSOLUTE_URL_PATTERN.test(raw) || SPECIAL_URL_PREFIXES.some((prefix) => raw.startsWith(prefix))) {
+    return raw;
+  }
+  if (raw.startsWith('/')) {
+    return resolveApiUrl(raw);
+  }
+  return raw;
+};
+
+const normalizeFileUrlRecord = (item) => {
+  if (!item || typeof item !== 'object') return item;
+  if (!Object.prototype.hasOwnProperty.call(item, 'file_url')) return item;
+  return { ...item, file_url: resolveFileUrl(item.file_url) };
+};
 
 const getSessionToken = () => (canUseStorage() ? window.localStorage.getItem(SESSION_KEY) : null);
 
@@ -27,7 +58,7 @@ const apiFetch = async (path, options = {}) => {
     headers.set('x-session-token', sessionToken);
   }
 
-  const res = await fetch(path, {
+  const res = await fetch(resolveApiUrl(path), {
     ...options,
     headers,
   });
@@ -225,7 +256,7 @@ export const resourceApi = {
     const q = String(searchTerm || '').trim();
     if (q) qs.set('q', q);
     const data = await apiFetch(`/api/resources?${qs.toString()}`, { method: 'GET' });
-    return data.data ?? [];
+    return (data.data ?? []).map(normalizeFileUrlRecord);
   },
 
   async uploadPdf(file) {
@@ -239,7 +270,7 @@ export const resourceApi = {
     headers.set('Content-Type', file?.type || 'application/octet-stream');
     headers.set('x-session-token', sessionToken);
 
-    const res = await fetch(`/api/uploads/resources?${qs.toString()}`, {
+    const res = await fetch(resolveApiUrl(`/api/uploads/resources?${qs.toString()}`), {
       method: 'PUT',
       headers,
       body: file,
@@ -356,7 +387,7 @@ export const channelApi = {
 export const notificationsApi = {
   async list() {
     const data = await apiFetch('/api/notifications', { method: 'GET' });
-    return data.data ?? [];
+    return (data.data ?? []).map(normalizeFileUrlRecord);
   },
 
   async create(title, body, file_url) {

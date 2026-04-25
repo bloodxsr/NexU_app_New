@@ -15,7 +15,7 @@ RUN cd backend && cargo build --release
 
 # Stage 3: Runtime
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y ca-certificates libssl3 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # Copy the frontend build artifacts
@@ -25,11 +25,16 @@ COPY --from=frontend-builder /app/frontend/dist ./dist
 COPY --from=backend-builder /app/backend/target/release/nexu-backend ./
 
 # Create the data directory for Docker volumes and copy static docs
-RUN mkdir -p data
+RUN mkdir -p data \
+    && useradd --system --create-home --home-dir /home/nexu --shell /usr/sbin/nologin nexu \
+    && chown -R nexu:nexu /app
 COPY docs ./docs
 
 # Expose the API and Web port
 EXPOSE 3001
+
+ENV PORT=3001
+USER nexu
 
 # Run the backend
 CMD ["./nexu-backend"]
