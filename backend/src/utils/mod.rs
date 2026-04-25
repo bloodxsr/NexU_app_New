@@ -1,10 +1,11 @@
-use chrono::Utc;
-use sha2::{Digest, Sha256};
-use uuid::Uuid;
-use std::collections::HashSet;
-use regex::Regex;
-use std::sync::OnceLock;
 use axum::http::HeaderMap;
+use chrono::Utc;
+use regex::Regex;
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::sync::OnceLock;
+use subtle::ConstantTimeEq;
+use uuid::Uuid;
 
 pub fn now_iso() -> String {
     Utc::now().to_rfc3339()
@@ -42,35 +43,68 @@ pub fn verify_password(password: &str, stored: &str) -> bool {
             let mut hasher = Sha256::new();
             hasher.update(salt_bytes);
             hasher.update(password.as_bytes());
-            return hex::encode(hasher.finalize()) == hash;
+            let computed = hex::encode(hasher.finalize());
+            return computed.as_bytes().ct_eq(hash.as_bytes()).into();
         }
     }
-    password == stored
+    password.as_bytes().ct_eq(stored.as_bytes()).into()
 }
 
 pub fn get_token(headers: &HeaderMap) -> String {
-    headers.get("x-session-token").and_then(|v| v.to_str().ok()).unwrap_or("").trim().to_string()
+    headers
+        .get("x-session-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
-pub fn valid_branches() -> HashSet<&'static str> { HashSet::from(["AIML", "IIOT", "CSE", "CYBER", "AIDS", "CSAM"]) }
-pub fn valid_semesters() -> HashSet<&'static str> { HashSet::from(["1", "2", "3", "4", "5", "6", "7", "8"]) }
-pub fn valid_sections() -> HashSet<&'static str> { HashSet::from(["A", "B", "C"]) }
-pub fn valid_subjects() -> HashSet<&'static str> { 
+pub fn valid_branches() -> HashSet<&'static str> {
+    HashSet::from(["AIML", "IIOT", "CSE", "CYBER", "AIDS", "CSAM"])
+}
+pub fn valid_semesters() -> HashSet<&'static str> {
+    HashSet::from(["1", "2", "3", "4", "5", "6", "7", "8"])
+}
+pub fn valid_sections() -> HashSet<&'static str> {
+    HashSet::from(["A", "B", "C"])
+}
+pub fn valid_subjects() -> HashSet<&'static str> {
     HashSet::from([
-        "Electrical Science", "Applied Mathematics I", "Engineering Graphics", "Manufacturing Processes",
-        "Communication Skills", "Applied Physics I", "Indian Constitution", "Engineering Mechanics",
-        "Programming in C", "Workshop Practice", "Environmental Science", "Applied Chemistry",
-        "Human Values and Professional Ethics", "Applied Physics II", "Applied Mathematics II",
-        "Probability, Statistics and Linear Algebra", "Data Structures", "Critical Reasoning and System Thinking",
-        "Digital Logic Design", "Universal Human Values", "Principles of Artificial Intelligence"
-    ]) 
+        "Electrical Science",
+        "Applied Mathematics I",
+        "Engineering Graphics",
+        "Manufacturing Processes",
+        "Communication Skills",
+        "Applied Physics I",
+        "Indian Constitution",
+        "Engineering Mechanics",
+        "Programming in C",
+        "Workshop Practice",
+        "Environmental Science",
+        "Applied Chemistry",
+        "Human Values and Professional Ethics",
+        "Applied Physics II",
+        "Applied Mathematics II",
+        "Probability, Statistics and Linear Algebra",
+        "Data Structures",
+        "Critical Reasoning and System Thinking",
+        "Digital Logic Design",
+        "Universal Human Values",
+        "Principles of Artificial Intelligence",
+    ])
 }
 
 pub fn normalize_branch(value: &str) -> String {
     let v = value.trim().to_uppercase();
-    if v == "CYBERSECURITY" || v == "CYBER SECURITY" { return "CYBER".to_string(); }
-    if v == "CS-AM" || v == "CS AM" { return "CSAM".to_string(); }
-    if v == "AI & DS" || v == "AI AND DS" { return "AIDS".to_string(); }
+    if v == "CYBERSECURITY" || v == "CYBER SECURITY" {
+        return "CYBER".to_string();
+    }
+    if v == "CS-AM" || v == "CS AM" {
+        return "CSAM".to_string();
+    }
+    if v == "AI & DS" || v == "AI AND DS" {
+        return "AIDS".to_string();
+    }
     v
 }
 
@@ -97,15 +131,23 @@ pub fn canonical_subject(value: &str) -> Option<String> {
         "workshop practice" => Some("Workshop Practice".to_string()),
         "environmental science" => Some("Environmental Science".to_string()),
         "applied chemistry" => Some("Applied Chemistry".to_string()),
-        "human values and professional ethics" => Some("Human Values and Professional Ethics".to_string()),
+        "human values and professional ethics" => {
+            Some("Human Values and Professional Ethics".to_string())
+        }
         "applied physics ii" => Some("Applied Physics II".to_string()),
         "applied mathematics ii" => Some("Applied Mathematics II".to_string()),
-        "probability, statistics and linear algebra" => Some("Probability, Statistics and Linear Algebra".to_string()),
+        "probability, statistics and linear algebra" => {
+            Some("Probability, Statistics and Linear Algebra".to_string())
+        }
         "data structures" => Some("Data Structures".to_string()),
-        "critical reasoning and system thinking" => Some("Critical Reasoning and System Thinking".to_string()),
+        "critical reasoning and system thinking" => {
+            Some("Critical Reasoning and System Thinking".to_string())
+        }
         "digital logic design" => Some("Digital Logic Design".to_string()),
         "universal human values" => Some("Universal Human Values".to_string()),
-        "principles of artificial intelligence" => Some("Principles of Artificial Intelligence".to_string()),
+        "principles of artificial intelligence" => {
+            Some("Principles of Artificial Intelligence".to_string())
+        }
         _ => {
             for s in valid_subjects() {
                 if s.to_lowercase() == v {
@@ -113,11 +155,15 @@ pub fn canonical_subject(value: &str) -> Option<String> {
                 }
             }
             None
-        },
+        }
     }
 }
 
-pub fn normalize_class_triplet(field: &str, semester: &str, section: &str) -> Option<(String, String, String)> {
+pub fn normalize_class_triplet(
+    field: &str,
+    semester: &str,
+    section: &str,
+) -> Option<(String, String, String)> {
     let field_of_study = normalize_branch(field);
     let semester_val = normalize_semester(semester);
     let section_val = normalize_section(section);
@@ -139,7 +185,12 @@ pub fn class_key(field_of_study: &str, semester: &str, section: &str) -> String 
     )
 }
 
-pub fn class_subject_key(field_of_study: &str, semester: &str, section: &str, subject: &str) -> String {
+pub fn class_subject_key(
+    field_of_study: &str,
+    semester: &str,
+    section: &str,
+    subject: &str,
+) -> String {
     format!(
         "{}|{}|{}|{}",
         normalize_branch(field_of_study),

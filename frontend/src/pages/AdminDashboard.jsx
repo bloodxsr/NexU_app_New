@@ -129,6 +129,15 @@ export default function AdminDashboard() {
                    (s.email || '').toLowerCase().includes(search) ||
                    (s.id || '').toLowerCase().includes(search);
         });
+    const teachers = profiles
+        .filter((p) => p.role === 'teacher')
+        .filter((teacher) => {
+            const search = facultySearch.toLowerCase();
+            return !search
+                || (teacher.username || '').toLowerCase().includes(search)
+                || (teacher.email || '').toLowerCase().includes(search)
+                || (teacher.id || '').toLowerCase().includes(search);
+        });
 
     const getAccessForm = (teacherId) => accessForms[teacherId] || defaultAccessForm();
 
@@ -539,7 +548,7 @@ export default function AdminDashboard() {
                                         </td>
                                     </tr>
                                 ))}
-                                {students.length === 0 && (
+                                {filteredStudents.length === 0 && (
                                     <tr><td colSpan="5" style={{textAlign: 'center', padding: '2rem'}}>No students registered</td></tr>
                                 )}
                             </tbody>

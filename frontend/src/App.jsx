@@ -8,7 +8,6 @@ import './App.css';
 import CardNav from './components/CardNav';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
-import { MatrixProvider } from './context/MatrixContext';
 
 import PageTransition from './components/PageTransition';
 import ScrollCanvas from './components/ScrollCanvas';
@@ -49,7 +48,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const TeacherUpload = lazy(() => import('./pages/TeacherUpload'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Resources = lazy(() => import('./pages/Resources'));
-const MatrixProtocol = lazy(() => import('./pages/MatrixProtocol'));
+const MatrixRoute = lazy(() => import('./pages/MatrixRoute'));
 const TeacherAttendance = lazy(() => import('./pages/TeacherAttendance'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
@@ -158,11 +157,7 @@ function AppContent() {
               <Route path="/teacher-attendance" element={<TeacherAttendance />} />
               <Route path="/resources" element={<Resources />} />
               <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/matrix" element={
-                <MatrixProvider>
-                  <MatrixProtocol />
-                </MatrixProvider>
-              } />
+              <Route path="/matrix" element={<MatrixRoute />} />
             </Routes>
           </Suspense>
         </div>

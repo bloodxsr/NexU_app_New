@@ -1,13 +1,13 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-use scylla::{Session, SessionBuilder};
-use sqlx::{postgres::PgPoolOptions, PgPool};
-use aws_sdk_s3::{config::Region, Client as S3Client};
-use aws_credential_types::Credentials;
-use aws_config::BehaviorVersion;
-use tokio::fs;
 use crate::core::*;
 use crate::utils::*;
+use aws_config::BehaviorVersion;
+use aws_credential_types::Credentials;
+use aws_sdk_s3::{config::Region, Client as S3Client};
+use scylla::{Session, SessionBuilder};
+use sqlx::{postgres::PgPoolOptions, PgPool};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::fs;
 
 pub async fn init_directories() -> anyhow::Result<(PathBuf, PathBuf)> {
     let uploads_dir = PathBuf::from("data/uploads");
@@ -24,11 +24,12 @@ pub async fn init_s3(_resource_uploads_dir: &PathBuf) -> anyhow::Result<(S3Clien
     let access_key = std::env::var("S3_ACCESS_KEY").ok();
     let secret_key = std::env::var("S3_SECRET_KEY").ok();
 
-    let mut config_loader = aws_config::defaults(BehaviorVersion::latest())
-        .region(Region::new(region));
+    let mut config_loader =
+        aws_config::defaults(BehaviorVersion::latest()).region(Region::new(region));
 
     if let (Some(ak), Some(sk)) = (access_key, secret_key) {
-        config_loader = config_loader.credentials_provider(Credentials::new(ak, sk, None, None, "static"));
+        config_loader =
+            config_loader.credentials_provider(Credentials::new(ak, sk, None, None, "static"));
     }
     if let Some(ep) = endpoint {
         config_loader = config_loader.endpoint_url(ep);
@@ -39,11 +40,14 @@ pub async fn init_s3(_resource_uploads_dir: &PathBuf) -> anyhow::Result<(S3Clien
     Ok((s3_client, bucket_name))
 }
 
-pub async fn init_meilisearch() -> anyhow::Result<(Option<String>, Option<String>, String, String)> {
+pub async fn init_meilisearch() -> anyhow::Result<(Option<String>, Option<String>, String, String)>
+{
     let url = std::env::var("MEILI_URL").ok();
     let api_key = std::env::var("MEILI_API_KEY").ok();
-    let resources_index = std::env::var("MEILI_RESOURCES_INDEX").unwrap_or_else(|_| "resources".to_string());
-    let students_index = std::env::var("MEILI_STUDENTS_INDEX").unwrap_or_else(|_| "students".to_string());
+    let resources_index =
+        std::env::var("MEILI_RESOURCES_INDEX").unwrap_or_else(|_| "resources".to_string());
+    let students_index =
+        std::env::var("MEILI_STUDENTS_INDEX").unwrap_or_else(|_| "students".to_string());
     Ok((url, api_key, resources_index, students_index))
 }
 
@@ -59,18 +63,15 @@ pub async fn init_postgres() -> anyhow::Result<PgPool> {
 
 pub async fn init_scylla(pg_pool: &PgPool) -> anyhow::Result<Arc<Session>> {
     let scylla_uri = std::env::var("SCYLLA_URI").unwrap_or_else(|_| "127.0.0.1:9042".to_string());
-    let session = SessionBuilder::new()
-        .known_node(scylla_uri)
-        .build()
-        .await?;
+    let session = SessionBuilder::new().known_node(scylla_uri).build().await?;
     let session = Arc::new(session);
     migrate(&session).await;
-    
+
     // Attempt sync
     if let Err(e) = sync_relational_data_from_scylla_to_postgres(&session, pg_pool).await {
         eprintln!("Warning: Initial sync failed: {}", e);
     }
-    
+
     Ok(session)
 }
 
@@ -80,7 +81,10 @@ pub async fn migrate(session: &Arc<Session>) {
         .query_unpaged(format!("CREATE KEYSPACE IF NOT EXISTS nexu WITH REPLICATION = {{ 'class' : 'SimpleStrategy', 'replication_factor' : {} }}", rf), ())
         .await
         .expect("create keyspace");
-    session.use_keyspace("nexu", false).await.expect("use keyspace");
+    session
+        .use_keyspace("nexu", false)
+        .await
+        .expect("use keyspace");
 
     let tables = vec![
         "CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, email text, username text, password text, created_at text)",
@@ -116,14 +120,30 @@ pub async fn migrate_postgres(pg_pool: &PgPool) {
     // Basic DDL
     let ddl = [
         "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, username TEXT UNIQUE NOT NULL, password TEXT NOT NULL, created_at TEXT NOT NULL)",
-        "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, username TEXT, role TEXT NOT NULL, field_of_study TEXT, semester TEXT, section TEXT, rfid_uid TEXT UNIQUE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, about_me TEXT, degrees TEXT, resume_url TEXT, payout_details TEXT)"
+        "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, username TEXT, role TEXT NOT NULL, field_of_study TEXT, semester TEXT, section TEXT, rfid_uid TEXT UNIQUE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, about_me TEXT, degrees TEXT, resume_url TEXT, payout_details TEXT)",
+        "CREATE TABLE IF NOT EXISTS profile_attendance_summary (profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, role TEXT NOT NULL, present_count BIGINT NOT NULL DEFAULT 0, total_count BIGINT NOT NULL DEFAULT 0, attendance_percentage DOUBLE PRECISION, updated_at TEXT NOT NULL)"
     ];
     for stmt in ddl {
         let _ = sqlx::query(stmt).execute(pg_pool).await;
     }
+
+    let indexes = [
+        "CREATE INDEX IF NOT EXISTS idx_profiles_role ON profiles(role)",
+        "CREATE INDEX IF NOT EXISTS idx_profiles_field_sem_section ON profiles(field_of_study, semester, section)",
+        "CREATE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email)",
+        "CREATE INDEX IF NOT EXISTS idx_profiles_updated_at ON profiles(updated_at)",
+        "CREATE INDEX IF NOT EXISTS idx_profile_attendance_summary_role ON profile_attendance_summary(role)",
+        "CREATE INDEX IF NOT EXISTS idx_profile_attendance_summary_updated_at ON profile_attendance_summary(updated_at)",
+    ];
+    for stmt in indexes {
+        let _ = sqlx::query(stmt).execute(pg_pool).await;
+    }
 }
 
-pub async fn sync_relational_data_from_scylla_to_postgres(_session: &Arc<Session>, _pg_pool: &PgPool) -> Result<(), String> {
+pub async fn sync_relational_data_from_scylla_to_postgres(
+    _session: &Arc<Session>,
+    _pg_pool: &PgPool,
+) -> Result<(), String> {
     // Logic for sync... (simplified for brevity in this initial pass)
     Ok(())
 }

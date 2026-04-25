@@ -6,7 +6,7 @@ services:
     region: singapore # Choose the region closest to you
     dockerContext: .
     dockerFilePath: Dockerfile
-    healthCheckPath: /api/auth/session
+    healthCheckPath: /healthz
     envVars:
       - key: PORT
         value: 3001

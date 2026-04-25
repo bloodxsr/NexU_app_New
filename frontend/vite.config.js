@@ -23,7 +23,9 @@ export default defineConfig({
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom'],
           gsap: ['gsap'],
-          lenis: ['lenis']
+          lenis: ['lenis'],
+          matrix: ['matrix-js-sdk'],
+          export_tools: ['xlsx', 'jspdf', 'jspdf-autotable']
         }
       }
     }

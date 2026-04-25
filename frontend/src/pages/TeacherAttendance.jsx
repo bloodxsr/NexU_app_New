@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { profileApi, teacherAttendanceApi } from '../lib/localBase';
+import { teacherAttendanceApi } from '../lib/localBase';
 import './Page.css';
 
 const toTitleCase = (value) => {
@@ -22,11 +22,9 @@ export default function TeacherAttendance() {
     const { user, profile, loading: authLoading, isTeacher } = useAuth();
     const queryClient = useQueryClient();
 
-    const [rfidUid, setRfidUid] = useState('');
     const [editDate, setEditDate] = useState('');
     const [editStatus, setEditStatus] = useState('present');
     const [message, setMessage] = useState({ text: '', type: '' });
-    const [rfidMessage, setRfidMessage] = useState({ text: '', type: '' });
     const [exportMessage, setExportMessage] = useState({ text: '', type: '' });
 
     const attendanceQuery = useQuery({
@@ -35,19 +33,6 @@ export default function TeacherAttendance() {
         queryFn: async () => {
             return await teacherAttendanceApi.listForTeacher(user.id);
         },
-    });
-
-    const linkRfidMutation = useMutation({
-        mutationFn: async (uid) => {
-            await profileApi.linkRfid(user.id, uid);
-        },
-        onSuccess: () => {
-            setRfidMessage({ text: 'RFID UID linked successfully!', type: 'success' });
-            queryClient.invalidateQueries({ queryKey: ['auth_session'] }); // force profile refresh if we had it, but mostly we just care it saved
-        },
-        onError: (err) => {
-            setRfidMessage({ text: err.message || 'Error linking RFID', type: 'error' });
-        }
     });
 
     const updateAttendanceMutation = useMutation({
@@ -89,12 +74,6 @@ export default function TeacherAttendance() {
     const leaveDays = records.filter(r => r.status === 'leave').length;
     const holidayDays = records.filter(r => r.status === 'holiday').length;
     const absentDays = records.filter(r => r.status === 'absent').length;
-
-    const handleLinkRfid = (e) => {
-        e.preventDefault();
-        if (!rfidUid) return;
-        linkRfidMutation.mutate(rfidUid);
-    };
 
     const handleUpdateAttendance = (e) => {
         e.preventDefault();

@@ -100,7 +100,7 @@ const buildSubjectAverages = (records, baseSubjects = SUBJECT_OPTIONS) => {
 };
 
 export default function Attendance() {
-    const { user, profile, profileError, loading: authLoading, isTeacher, isStudent, isAdmin } = useAuth();
+    const { user, profile, profileError, loading: authLoading, isTeacher, isStudent } = useAuth();
     const [selectedStudents, setSelectedStudents] = useState({});
     const [selectedField, setSelectedField] = useState('ALL');
     const [selectedSemester, setSelectedSemester] = useState('ALL');

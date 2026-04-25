@@ -1,32 +1,60 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useReducer } from 'react';
 import { profileApi } from '../lib/localBase';
 
+const initialState = {
+    teacherAccess: null,
+    teacherAccessLoading: false,
+    teacherAccessError: '',
+};
+
+function reducer(state, action) {
+    switch (action.type) {
+        case 'start':
+            return { ...state, teacherAccessLoading: true, teacherAccessError: '' };
+        case 'success':
+            return { teacherAccess: action.payload, teacherAccessLoading: false, teacherAccessError: '' };
+        case 'error':
+            return { teacherAccess: null, teacherAccessLoading: false, teacherAccessError: action.payload };
+        case 'reset':
+            return initialState;
+        default:
+            return state;
+    }
+}
+
 export function useTeacherAccess(user, isTeacher) {
-    const [teacherAccess, setTeacherAccess] = useState(null);
-    const [teacherAccessLoading, setTeacherAccessLoading] = useState(false);
-    const [teacherAccessError, setTeacherAccessError] = useState('');
+    const [state, dispatch] = useReducer(reducer, initialState);
 
     useEffect(() => {
         let active = true;
-        if (user && isTeacher) {
-            setTeacherAccessLoading(true);
-            setTeacherAccessError('');
-            profileApi.getMyTeacherAccess()
-                .then(data => {
-                    if (active) setTeacherAccess(data);
-                })
-                .catch(err => {
-                    if (active) {
-                        setTeacherAccess(null);
-                        setTeacherAccessError(err?.message || 'Failed to load access summary');
-                    }
-                })
-                .finally(() => {
-                    if (active) setTeacherAccessLoading(false);
-                });
-        }
-        return () => { active = false; };
+
+        const load = async () => {
+            if (!(user && isTeacher)) {
+                dispatch({ type: 'reset' });
+                return;
+            }
+
+            dispatch({ type: 'start' });
+            try {
+                const data = await profileApi.getMyTeacherAccess();
+                if (!active) return;
+                dispatch({ type: 'success', payload: data });
+            } catch (err) {
+                if (!active) return;
+                dispatch({ type: 'error', payload: err?.message || 'Failed to load access summary' });
+            }
+        };
+
+        load();
+
+        return () => {
+            active = false;
+        };
     }, [user, isTeacher]);
 
-    return { teacherAccess, teacherAccessLoading, teacherAccessError };
+    return {
+        teacherAccess: state.teacherAccess,
+        teacherAccessLoading: state.teacherAccessLoading,
+        teacherAccessError: state.teacherAccessError,
+    };
 }

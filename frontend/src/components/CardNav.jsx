@@ -8,7 +8,6 @@ const CardNav = ({
     items,
     className = '',
     ease = 'power3.out',
-    baseColor = '#fff',
     menuColor,
     buttonBgColor,
     buttonTextColor,
